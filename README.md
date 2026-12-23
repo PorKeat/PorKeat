@@ -4,7 +4,9 @@
     NODE_PATH=/Users/alexkgm/portfoliio/node_modules node tools/gen-hero.mjs
     NODE_PATH=/Users/alexkgm/portfoliio/node_modules node tools/gen-cards.mjs
   gen-hero.mjs draws the hero and footer; gen-cards.mjs draws the terminal, work and
-  signal cards. Figures mirror the sengporkeat.com GitHub snapshot (138 repos · 5 stars
+  signal cards. The 3D contribution graph in profile-3d-contrib/ is rebuilt daily by
+  .github/workflows/profile-3d.yml (theme-signal.json + tools/retheme-3d.mjs).
+  Figures mirror the sengporkeat.com GitHub snapshot (138 repos · 5 stars
   · 9 followers) — refresh the portfolio data and these cards together. Badges are the
   only remote images (shields.io and komarev.com).
 -->
@@ -75,6 +77,11 @@ Case studies, process notes and screenshots: **[sengporkeat.com/#work ↗](https
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/signal-dark.png">
   <img src="assets/signal-light.png" alt="GitHub snapshot, 2026: 138 public repositories, 5 stars, 9 followers. Language share: Python 33%, TypeScript 17.2%, JavaScript 13%, Jinja 12.6%, HTML 8.7%, Go 5.3%, Java 3.3%, HCL 1.7%, CSS 1.7%, Shell 0.8%, other 4.6%." width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="profile-3d-contrib/profile-signal-dark.svg">
+  <img src="profile-3d-contrib/profile-signal-light.svg" alt="3D contribution calendar for PorKeat: contributions across the year, activity radar for commits, repositories, issues, reviews and pull requests, plus the language mix. Refreshed daily by GitHub Actions." width="100%">
 </picture>
 
 <div align="center">

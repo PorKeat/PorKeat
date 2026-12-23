@@ -18,10 +18,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           USERNAME: ${{ github.repository_owner }}
-          SETTING_JSON: .github/theme-red.json
+          SETTING_JSON: .github/theme-signal.json
+      - name: Re-theme language donut to the Signal / Paper palette
+        run: |
+          node tools/retheme-3d.mjs profile-3d-contrib/profile-signal-light.svg light
+          node tools/retheme-3d.mjs profile-3d-contrib/profile-signal-dark.svg dark
       - name: Cleanup unused themes
         run: |
-          find profile-3d-contrib -type f -name "*.svg" ! -name "profile-red-theme.svg" -delete
+          find profile-3d-contrib -type f -name "*.svg" ! -name "profile-signal-light.svg" ! -name "profile-signal-dark.svg" -delete
       - name: Commit & Push
         run: |
           git config user.name github-actions
