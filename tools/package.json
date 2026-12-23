@@ -1,0 +1,14 @@
+{
+  "name": "por-keat-profile-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Vector generators for the PorKeat profile README (Signal / Paper system).",
+  "type": "commonjs",
+  "scripts": {
+    "build:art": "node gen-hero.mjs && node gen-cards.mjs",
+    "build:3d": "node retheme-3d.mjs profile-3d-contrib/profile-signal-light.svg light && node retheme-3d.mjs profile-3d-contrib/profile-signal-dark.svg dark"
+  },
+  "dependencies": {
+    "opentype.js": "^2.0.2"
+  }
+}

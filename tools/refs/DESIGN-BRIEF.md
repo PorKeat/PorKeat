@@ -1,5 +1,9 @@
 # PorKeat GitHub Profile — Redesign Brief ("SIGNAL / PAPER")
 
+> **Phase 2 (current):** all artwork is now **pure vector SVG + HTML** — the PNG contract
+> below is historical. Generators output `assets/*.svg`, `assets/chips/*.svg`, and
+> `profile-3d-contrib/profile-signal-*.svg`; text is outlined via `tools/lib/svg-text.mjs`.
+
 Redesigning `PorKeat/PorKeat` (Seng Porkeat's GitHub profile README + assets) to match his
 editorial portfolio at **sengporkeat.com** (source: `/Users/alexkgm/portfoliio`).
 

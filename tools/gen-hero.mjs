@@ -1,863 +1,707 @@
 #!/usr/bin/env node
 /**
- * gen-hero.mjs — SIGNAL / PAPER hero + footer generator for PorKeat profile README.
+ * gen-hero.mjs — SIGNAL / PAPER hero + footer generator (pure vector SVG, no PNG).
  *
- * Reproducible render: Node + Playwright (Chrome) + HTML canvas + embedded TTFs,
- * exported at 2x and compressed with sharp.
+ *   node tools/gen-hero.mjs        (from any cwd; paths resolve via import.meta.url)
  *
- *   NODE_PATH=/Users/alexkgm/portfoliio/node_modules node tools/gen-hero.mjs
+ * Outputs (in assets/, overwriting existing files of the same name):
+ *   hero-light.svg, hero-dark.svg       viewBox 0 0 1600 560  (width 1600 height 560)
+ *   footer-light.svg, footer-dark.svg   viewBox 0 0 1600 140  (width 1600 height 140)
  *
- * Outputs (in assets/):
- *   hero-light.png, hero-dark.png     logical 1600x560  (exported 3200x1120)
- *   footer-light.png, footer-dark.png logical 1600x140  (exported 3200x280)
+ * - Every glyph is converted to outlined <path> via ./lib/svg-text.mjs (opentype.js),
+ *   so the SVGs render identically inside GitHub's <img> sandbox (zero font deps).
+ * - Light and dark variants share identical geometry; only palette differs.
+ * - Motion is pure CSS keyframes + transforms inside the SVG (no JS, no SMIL), so
+ *   `@media (prefers-reduced-motion: reduce)` freezes every animation cleanly.
+ * - The old PNGs are left untouched (another agent cleans them up after verify).
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
+import { textPath, measure, loadFont } from "./lib/svg-text.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const FONT_DIR = path.join(__dirname, "fonts");
-const REFS_DIR = path.join(__dirname, "refs");
 const ASSETS_DIR = path.join(ROOT, "assets");
-const NODE_MODULES = process.env.PORTFOLIO_NODE_MODULES || "/Users/alexkgm/portfoliio/node_modules";
-const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-
-const require = createRequire(NODE_MODULES + "/");
-const { chromium } = require("playwright-core");
-const sharp = require("sharp");
-
+const REFS_DIR = path.join(__dirname, "refs");
 fs.mkdirSync(ASSETS_DIR, { recursive: true });
 
-const fontB64 = (file) => fs.readFileSync(path.join(FONT_DIR, file)).toString("base64");
-const iconSvg = fs.readFileSync(path.join(REFS_DIR, "portfolio-icon.svg"));
-const iconUri = "data:image/svg+xml;base64," + iconSvg.toString("base64");
-
-const fontCss = `
-@font-face{font-family:"Anton";src:url(data:font/ttf;base64,${fontB64("Anton-Regular.ttf")}) format("truetype");font-weight:400;font-style:normal;}
-@font-face{font-family:"Geist";src:url(data:font/ttf;base64,${fontB64("Geist.ttf")}) format("truetype");font-weight:100 900;font-style:normal;}
-@font-face{font-family:"JBMono";src:url(data:font/ttf;base64,${fontB64("JetBrainsMono.ttf")}) format("truetype");font-weight:100 800;font-style:normal;}
-`;
-
-const html = `<!doctype html><html><head><meta charset="utf-8"><style>${fontCss}
-html,body{margin:0;background:#888;}canvas{display:block;}
-</style></head><body><canvas id="c"></canvas></body></html>`;
+const W = 1600;
 
 /* ------------------------------------------------------------------ */
-/*  In-page drawing code (runs in Chrome, logical coordinates at 1x).  */
+/*  Small math / markup helpers                                        */
 /* ------------------------------------------------------------------ */
-function pageMain() {
-  const W = 1600;
-  const FONT_DISPLAY = "Anton";
-  const FONT_SANS = "Geist";
-  const FONT_MONO = "JBMono";
-
-  const THEMES = {
-    light: {
-      name: "light",
-      bg: "#f2f0eb",
-      text: "#0d0e11",
-      sub: "#5d5a53",
-      accent: "#ff4a1c",
-      hair: "rgba(13,14,17,0.14)",
-      hairStrong: "rgba(13,14,17,0.34)",
-      dotRgb: "13,14,17",
-      paper: "#f2f0eb",
-    },
-    dark: {
-      name: "dark",
-      bg: "#0d0e11",
-      text: "#f2f0eb",
-      sub: "#9c9992",
-      accent: "#ff4a1c",
-      hair: "rgba(242,240,235,0.14)",
-      hairStrong: "rgba(242,240,235,0.34)",
-      dotRgb: "242,240,235",
-      paper: "#f2f0eb",
-    },
-  };
-
-  /* ---------- helpers ---------- */
-  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-  const smooth = (e0, e1, x) => {
-    const t = clamp((x - e0) / (e1 - e0));
-    return t * t * (3 - 2 * t);
-  };
-  const rgba = (r, g, b, a) => `rgba(${r},${g},${b},${clamp(a).toFixed(4)})`;
-
-  function setFont(ctx, weight, size, family, style = "") {
-    ctx.font = `${style ? style + " " : ""}${weight} ${size}px "${family}"`.trim();
-  }
-
-  /** Draw letter-spaced text, returning its width. align: left | right | center */
-  function tracked(ctx, text, x, y, tr, align = "left") {
-    const chars = Array.from(text);
-    const widths = chars.map((ch) => ctx.measureText(ch).width);
-    const width = widths.reduce((a, b) => a + b, 0) + tr * Math.max(0, chars.length - 1);
-    let cx = x;
-    if (align === "right") cx = x - width;
-    else if (align === "center") cx = x - width / 2;
-    const start = cx;
-    for (let i = 0; i < chars.length; i++) {
-      ctx.fillText(chars[i], cx, y);
-      cx += widths[i] + tr;
-    }
-    return { x: start, width, right: start + width };
-  }
-
-  function measureTracked(ctx, text, tr) {
-    const chars = Array.from(text);
-    return chars.reduce((a, ch) => a + ctx.measureText(ch).width, 0) + tr * Math.max(0, chars.length - 1);
-  }
-
-  /** Crisp diagonal arrow (NE) drawn as vector strokes. x,y = centre. */
-  function arrowNE(ctx, x, y, size, color, lw = 1.5) {
-    const h = size / 2;
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lw;
-    ctx.lineCap = "square";
-    ctx.lineJoin = "miter";
-    ctx.beginPath();
-    ctx.moveTo(x - h + lw * 0.2, y + h - lw * 0.2);
-    ctx.lineTo(x + h - lw * 0.2, y - h + lw * 0.2);
-    ctx.moveTo(x + h - size * 0.62, y - h + lw * 0.2);
-    ctx.lineTo(x + h - lw * 0.2, y - h + lw * 0.2);
-    ctx.lineTo(x + h - lw * 0.2, y - h + size * 0.62);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function arrowRight(ctx, x, y, size, color, lw = 1.5) {
-    const h = size / 2;
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lw;
-    ctx.lineCap = "square";
-    ctx.lineJoin = "miter";
-    ctx.beginPath();
-    ctx.moveTo(x - h, y);
-    ctx.lineTo(x + h, y);
-    ctx.moveTo(x + h - size * 0.42, y - size * 0.42);
-    ctx.lineTo(x + h, y);
-    ctx.lineTo(x + h - size * 0.42, y + size * 0.42);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  /** Engineering dot-grid with elliptical falloff toward the edges. */
-  function drawDotGrid(ctx, W, H, t, opts) {
-    const { gap = 32, originX = 26, originY = 26, cx, cy, rx, ry, alpha, radius = 1.0, edge0 = 0.42, edge1 = 1.0 } = opts;
-    ctx.save();
-    ctx.fillStyle = `rgb(${t.dotRgb})`;
-    const steps = 8; // quantised alpha keeps the palette tight for PNG compression
-    for (let gy = originY; gy <= H - 4; gy += gap) {
-      for (let gx = originX; gx <= W - 4; gx += gap) {
-        const d = Math.hypot((gx - cx) / rx, (gy - cy) / ry);
-        const fade = 1 - smooth(edge0, edge1, d);
-        if (fade <= 0.02) continue;
-        const a = Math.round((alpha * fade) * steps) / steps;
-        if (a <= 0) continue;
-        ctx.fillStyle = rgba(...t.dotRgb.split(",").map(Number), a);
-        ctx.beginPath();
-        ctx.arc(gx, gy, radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-
-  /** Oni tile mark drawn from the portfolio SVG (transparent padding accounted for). */
-  function drawMark(ctx, img, visualX, visualY, visualSize) {
-    // The SVG tile spans 44/48 of its viewBox (2px inset on each side).
-    const scale = 48 / 44;
-    const s = visualSize * scale;
-    const off = (2 / 48) * s;
-    ctx.drawImage(img, visualX - off, visualY - off, s, s);
-  }
-
-  /** Small "+" registration mark. */
-  function plusMark(ctx, x, y, r, color, lw = 1) {
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lw;
-    ctx.beginPath();
-    ctx.moveTo(x - r, y);
-    ctx.lineTo(x + r, y);
-    ctx.moveTo(x, y - r);
-    ctx.lineTo(x, y + r);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  /* ---------- shared chrome pieces ---------- */
-  function drawFrame(ctx, t, h = 560) {
-    // Inset frame (drafting border).
-    const x0 = 26, x1 = W - 26, y0 = 26, y1 = h - 26;
-    ctx.save();
-    ctx.strokeStyle = t.hair;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.restore();
-    // Corner registration ticks (extend both ways like crop marks).
-    const ext = 11;
-    ctx.save();
-    ctx.strokeStyle = t.hairStrong;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) {
-      ctx.moveTo(x - ext, y);
-      ctx.lineTo(x + ext, y);
-      ctx.moveTo(x, y - ext);
-      ctx.lineTo(x, y + ext);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function frameLabel(ctx, t, text, x, y, align, pad = 9) {
-    setFont(ctx, 600, 10, FONT_MONO);
-    ctx.fillStyle = t.sub;
-    ctx.globalAlpha = 0.82;
-    const tr = 1.7;
-    const w = measureTracked(ctx, text, tr);
-    // Knock the frame line out behind the label.
-    const bx = align === "left" ? x - pad : x - w - pad;
-    ctx.save();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = t.bg;
-    ctx.fillRect(bx, y - 6.5, w + pad * 2, 13);
-    ctx.restore();
-    ctx.globalAlpha = 0.82;
-    tracked(ctx, text, x, y + 3.55, tr, align);
-    ctx.globalAlpha = 1;
-    return w;
-  }
-
-  /* ---------- ORBIT motif ---------- */
-  function drawOrbit(ctx, t, { cx, cy, R }) {
-    const accent = t.accent;
-    const [ar, ag, ab] = [255, 74, 28];
-
-    // Very soft warm bloom behind the orbit (kept restrained, flat-friendly).
-    const bloomR = R * 1.28;
-    const bloom = ctx.createRadialGradient(cx, cy, R * 0.15, cx, cy, bloomR);
-    const bloomPeak = t.name === "light" ? 0.055 : 0.075;
-    bloom.addColorStop(0, rgba(ar, ag, ab, bloomPeak));
-    bloom.addColorStop(0.62, rgba(ar, ag, ab, bloomPeak * 0.42));
-    bloom.addColorStop(1, rgba(ar, ag, ab, 0));
-    ctx.save();
-    ctx.fillStyle = bloom;
-    ctx.beginPath();
-    ctx.arc(cx, cy, bloomR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Main orbital ring: tapered vermilion sweep with a quiet gap at the bottom.
-    const a0 = 113;
-    const a1 = 438;
-    const steps = 220;
-    ctx.save();
-    ctx.lineCap = "butt";
-    for (let i = 0; i < steps; i++) {
-      const t0 = i / steps;
-      const t1 = (i + 1) / steps;
-      const tm = (t0 + t1) / 2;
-      const env = smooth(0, 0.075, tm) * (1 - smooth(0.925, 1, tm));
-      const alpha = 0.94 * env;
-      if (alpha < 0.012) continue;
-      const s = ((a0 + (a1 - a0) * t0) * Math.PI) / 180;
-      const e = ((a0 + (a1 - a0) * t1 + 0.35) * Math.PI) / 180;
-      ctx.strokeStyle = rgba(ar, ag, ab, alpha);
-      ctx.lineWidth = 2.3;
-      ctx.beginPath();
-      ctx.arc(cx, cy, R, s, e);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Fine outer accent arc over the upper-left shoulder.
-    ctx.save();
-    const oR = R * 1.082;
-    const oSteps = 46;
-    for (let i = 0; i < oSteps; i++) {
-      const t0 = i / oSteps;
-      const t1 = (i + 1) / oSteps;
-      const tm = (t0 + t1) / 2;
-      const env = smooth(0, 0.2, tm) * (1 - smooth(0.78, 1, tm));
-      const alpha = 0.62 * env;
-      if (alpha < 0.012) continue;
-      const s = ((203 + 62 * t0) * Math.PI) / 180;
-      const e = ((203 + 62 * t1 + 0.6) * Math.PI) / 180;
-      ctx.strokeStyle = rgba(ar, ag, ab, alpha);
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      ctx.arc(cx, cy, oR, s, e);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Secondary hairline arc lower-right, very quiet.
-    ctx.save();
-    ctx.strokeStyle = rgba(ar, ag, ab, t.name === "light" ? 0.3 : 0.34);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(cx, cy, R * 1.075, (34 * Math.PI) / 180, (74 * Math.PI) / 180);
-    ctx.stroke();
-    ctx.restore();
-
-    // Degree ticks around the dial (outside the ring).
-    const tickColor = t.name === "light" ? "rgba(13,14,17," : "rgba(242,240,235,";
-    ctx.save();
-    ctx.lineWidth = 1;
-    for (let deg = 0; deg < 360; deg += 15) {
-      // skip ticks inside the bottom gap
-      if (deg > 86 && deg < 130) continue;
-      const rad = (deg * Math.PI) / 180;
-      const cardinal = deg % 90 === 0;
-      const r0 = R + 6;
-      const r1 = R + (cardinal ? 13 : 9.5);
-      ctx.strokeStyle = tickColor + (cardinal ? (t.name === "light" ? "0.42" : "0.46") : t.name === "light" ? "0.22" : "0.24") + ")";
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(rad) * r0, cy + Math.sin(rad) * r0);
-      ctx.lineTo(cx + Math.cos(rad) * r1, cy + Math.sin(rad) * r1);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Inner dotted orbit (with a few "brighter stars").
-    const dotR = R * 0.845;
-    const n = 58;
-    ctx.save();
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + 0.19;
-      const star = i % 9 === 4;
-      ctx.fillStyle = rgba(ar, ag, ab, star ? 0.78 : 0.32);
-      ctx.beginPath();
-      ctx.arc(cx + Math.cos(a) * dotR, cy + Math.sin(a) * dotR, star ? 1.7 : 1.0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // Solid vermilion satellite on the ring (upper-right).
-    const satA = (-33 * Math.PI) / 180;
-    const sx = cx + Math.cos(satA) * R;
-    const sy = cy + Math.sin(satA) * R;
-    const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, 30);
-    glow.addColorStop(0, rgba(ar, ag, ab, t.name === "light" ? 0.3 : 0.42));
-    glow.addColorStop(0.45, rgba(ar, ag, ab, t.name === "light" ? 0.11 : 0.16));
-    glow.addColorStop(1, rgba(ar, ag, ab, 0));
-    ctx.save();
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 30, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 7.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Small ink satellite inside the ring, lower-left (portfolio echo).
-    const ix = cx - R * 0.365;
-    const iy = cy + R * 0.345;
-    ctx.save();
-    ctx.fillStyle = t.text;
-    ctx.beginPath();
-    ctx.arc(ix, iy, 2.7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Micro plus marks.
-    plusMark(ctx, cx - R * 0.86, cy - R * 0.56, 4.2, rgba(ar, ag, ab, 0.72), 1.1);
-    plusMark(ctx, cx + R * 0.78, cy + R * 0.58, 3.6, t.text, 1.0);
-
-    // Centre label lockup: small signal square, label, hairline, hex value.
-    {
-      ctx.save();
-      // tiny vermilion register square
-      ctx.fillStyle = accent;
-      ctx.fillRect(cx - 2.4, cy - 25, 4.8, 4.8);
-      setFont(ctx, 700, 10.5, FONT_MONO);
-      ctx.fillStyle = t.text;
-      ctx.globalAlpha = 0.86;
-      tracked(ctx, "SIGNAL", cx, cy - 2.5, 2.6, "center");
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = t.hairStrong;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(cx - 14, cy + 5.5);
-      ctx.lineTo(cx + 14, cy + 5.5);
-      ctx.stroke();
-      setFont(ctx, 500, 9.5, FONT_MONO);
-      ctx.fillStyle = t.sub;
-      tracked(ctx, "#FF4A1C", cx, cy + 20, 1.9, "center");
-      ctx.restore();
-    }
-  }
-
-  /* ================================================================ */
-  /*  HERO — 1600 x 560                                                */
-  /* ================================================================ */
-  function renderHero(themeName, img) {
-    const t = THEMES[themeName];
-    const H = 560;
-    const canvas = document.getElementById("c");
-    canvas.width = W * 2;
-    canvas.height = H * 2;
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(2, 0, 0, 2, 0, 0);
-    ctx.textBaseline = "alphabetic";
-    ctx.textAlign = "left";
-
-    // background
-    ctx.fillStyle = t.bg;
-    ctx.fillRect(0, 0, W, H);
-
-    // engineering dot-grid
-    drawDotGrid(ctx, W, H, t, { cx: 800, cy: 280, rx: 900, ry: 368, alpha: themeName === "light" ? 0.17 : 0.15, radius: 1.0, edge0: 0.36, edge1: 0.98 });
-
-    // inset frame with corner registration ticks + labels
-    drawFrame(ctx, t, H);
-    frameLabel(ctx, t, "FIG. 01 — PROFILE", 48, 26, "left");
-    frameLabel(ctx, t, "CANVAS 1600×560", W - 48, 26, "right");
-    frameLabel(ctx, t, "SIGNAL #FF4A1C", 48, H - 26, "left");
-    frameLabel(ctx, t, "© 2026 SENG PORKEAT", W - 48, H - 26, "right");
-
-    /* ---------- orbit (right) ---------- */
-    drawOrbit(ctx, t, { cx: 1368, cy: 264, R: 158 });
-
-    /* ---------- top bar ---------- */
-    const TOP_C = 60;
-    drawMark(ctx, img, 64, TOP_C - 17, 34);
-
-    // wordmark
-    const wmX = 64 + 34 + 13;
-    const wmY = TOP_C + 4.85;
-    setFont(ctx, 700, 13.5, FONT_MONO);
-    ctx.fillStyle = t.text;
-    let p = tracked(ctx, "PORKEAT", wmX, wmY, 1.55);
-    setFont(ctx, 500, 13.5, FONT_MONO);
-    ctx.fillStyle = t.sub;
-    p = tracked(ctx, " / PROFILE", p.right, wmY, 1.55);
-
-    // status (right aligned)
-    const statusY = TOP_C + 4.55;
-    setFont(ctx, 600, 12, FONT_MONO);
-    const sysW = measureTracked(ctx, "SYS. ONLINE", 1.55);
-    ctx.fillStyle = t.sub;
-    ctx.globalAlpha = 0.9;
-    tracked(ctx, "SYS. ONLINE", 1536, statusY, 1.55, "right");
-    ctx.globalAlpha = 1;
-
-    setFont(ctx, 700, 12.5, FONT_MONO);
-    const openW = measureTracked(ctx, "OPEN TO WORK", 1.65);
-    const dotR = 4.2;
-    const openRight = 1536 - sysW - 27;
-    const openStart = openRight - openW;
-    const dotX = openStart - 14.5;
-    // status dot with a quiet ring
-    ctx.save();
-    ctx.strokeStyle = rgba(255, 74, 28, themeName === "light" ? 0.38 : 0.44);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(dotX, TOP_C, 7.4, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = t.accent;
-    ctx.beginPath();
-    ctx.arc(dotX, TOP_C, dotR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = t.text;
-    tracked(ctx, "OPEN TO WORK", openStart, statusY, 1.65);
-    // thin divider between statuses
-    ctx.save();
-    ctx.strokeStyle = t.hair;
-    ctx.lineWidth = 1;
-    const divX = 1536 - sysW - 13.5;
-    ctx.beginPath();
-    ctx.moveTo(divX, TOP_C - 6);
-    ctx.lineTo(divX, TOP_C + 6);
-    ctx.stroke();
-    ctx.restore();
-
-    // rule under top bar
-    ctx.save();
-    ctx.fillStyle = t.hair;
-    ctx.fillRect(64, 88, 1536 - 64, 1);
-    ctx.restore();
-
-    /* ---------- display name ---------- */
-    const NAME_TOP = 104;
-    const NAME_SIZE = 184;
-    const LEAD = 0.862;
-    setFont(ctx, 400, NAME_SIZE, FONT_DISPLAY);
-    const mS = ctx.measureText("SENG");
-    const mP = ctx.measureText("PORKEAT");
-    const capTopAscent = Math.max(mS.actualBoundingBoxAscent, mP.actualBoundingBoxAscent);
-    const baseline1 = NAME_TOP + capTopAscent;
-    const baseline2 = baseline1 + LEAD * NAME_SIZE;
-
-    // Align the ink edges (not the anchor points) flush to x = 64.
-    const xS = 64 + mS.actualBoundingBoxLeft;
-    const xP = 64 + mP.actualBoundingBoxLeft;
-    ctx.fillStyle = t.text;
-    ctx.fillText("SENG", xS, baseline1);
-    ctx.fillText("PORKEAT", xP, baseline2);
-
-    const pInkLeft = xP - mP.actualBoundingBoxLeft;
-    const pInkRight = xP + mP.actualBoundingBoxRight;
-    const nameBottom = baseline2;
-
-    // vermilion full-stop square after PORKEAT
-    const sq = 18;
-    const sqX = pInkRight + 15;
-    const sqY = baseline2 - sq;
-    ctx.save();
-    ctx.fillStyle = t.accent;
-    ctx.fillRect(sqX, sqY, sq, sq);
-    ctx.restore();
-
-    /* ---------- role / location row ---------- */
-    const roleBase = nameBottom + 34;
-    setFont(ctx, 600, 22, FONT_SANS);
-    ctx.fillStyle = t.text;
-    const roleText = "DevOps & Cloud Engineer";
-    ctx.fillText(roleText, 64, roleBase);
-    const roleW = ctx.measureText(roleText).width;
-
-    // vertical divider
-    const div1X = 64 + roleW + 17;
-    ctx.save();
-    ctx.fillStyle = t.hairStrong;
-    ctx.fillRect(div1X, roleBase - 16, 1, 18);
-    ctx.restore();
-
-    setFont(ctx, 500, 22, FONT_SANS);
-    ctx.fillStyle = t.sub;
-    ctx.fillText("Phnom Penh, Cambodia", div1X + 17, roleBase);
-
-    // right: coordinates + site link (mono, right aligned)
-    const monoSize = 14;
-    const monoBase = roleBase - 1.6;
-    setFont(ctx, 500, monoSize, FONT_MONO);
-    ctx.fillStyle = t.sub;
-    const coordText = "11.5564° N, 104.9282° E";
-    const coordTr = 0.2;
-    const coordW = measureTracked(ctx, coordText, coordTr);
-    const sepText = "  ·  ";
-    const sepW = measureTracked(ctx, sepText, coordTr);
-    const siteText = "sengporkeat.com";
-    setFont(ctx, 600, monoSize, FONT_MONO);
-    const siteW = measureTracked(ctx, siteText, coordTr);
-    const arrowS = 11.5;
-    const arrowGap = 6;
-    const groupW = coordW + sepW + siteW + arrowGap + arrowS;
-    const gx = 1536 - groupW;
-    setFont(ctx, 500, monoSize, FONT_MONO);
-    ctx.fillStyle = t.sub;
-    tracked(ctx, coordText, gx, monoBase, coordTr);
-    tracked(ctx, sepText, gx + coordW, monoBase, coordTr);
-    setFont(ctx, 600, monoSize, FONT_MONO);
-    ctx.fillStyle = t.text;
-    tracked(ctx, siteText, gx + coordW + sepW, monoBase, coordTr);
-    // underline under site link
-    ctx.save();
-    ctx.fillStyle = t.hairStrong;
-    const ux = gx + coordW + sepW;
-    ctx.fillRect(ux, monoBase + 5.2, siteW - 2, 1);
-    ctx.restore();
-    arrowNE(ctx, ux + siteW + arrowGap + arrowS / 2, monoBase - 4.9, arrowS, t.text, 1.6);
-
-    /* ---------- bottom terminal ticker ---------- */
-    const ruleY = 478;
-    const tickBase = 510;
-    ctx.save();
-    ctx.fillStyle = t.hair;
-    ctx.fillRect(64, ruleY, 1536 - 64, 1);
-    ctx.restore();
-
-    const tickSize = 15;
-    function tickerPair(x, y, cmd, resp, align = "left") {
-      const tr = 0.12;
-      const segs = [
-        { t: "~ $", w: 700, c: t.accent },
-        { t: " " + cmd, w: 700, c: t.text },
-        { t: "  →  ", w: 500, c: t.sub, dim: true },
-        { t: resp, w: 500, c: t.sub },
-      ];
-      // measure
-      let total = 0;
-      for (const s of segs) {
-        setFont(ctx, s.w, tickSize, FONT_MONO);
-        s.wd = measureTracked(ctx, s.t, tr);
-        total += s.wd;
-      }
-      let cx = align === "right" ? x - total : x;
-      for (const s of segs) {
-        setFont(ctx, s.w, tickSize, FONT_MONO);
-        ctx.fillStyle = s.c;
-        ctx.globalAlpha = s.dim ? 0.72 : 1;
-        tracked(ctx, s.t, cx, y, tr);
-        ctx.globalAlpha = 1;
-        cx += s.wd;
-      }
-      return { x0: align === "right" ? x - total : x, x1: cx, width: total };
-    }
-
-    const l = tickerPair(64, tickBase, "whoami", "seng porkeat, devops & cloud engineer");
-    // cursor block after left response
-    ctx.save();
-    ctx.fillStyle = t.accent;
-    ctx.fillRect(l.x1 + 5, tickBase - 12.1, 8.2, 14.6);
-    ctx.restore();
-
-    tickerPair(1536, tickBase, "kubectl get focus", "cloud-native / developer-tools / secure-delivery", "right");
-
-    return canvas.toDataURL("image/png");
-  }
-
-  /* ================================================================ */
-  /*  FOOTER — 1600 x 140                                              */
-  /* ================================================================ */
-  function renderFooter(themeName, img) {
-    const t = THEMES[themeName];
-    const H = 140;
-    const canvas = document.getElementById("c");
-    canvas.width = W * 2;
-    canvas.height = H * 2;
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(2, 0, 0, 2, 0, 0);
-    ctx.textBaseline = "alphabetic";
-    ctx.textAlign = "left";
-
-    ctx.fillStyle = t.bg;
-    ctx.fillRect(0, 0, W, H);
-
-    drawDotGrid(ctx, W, H, t, { cx: 800, cy: 70, rx: 880, ry: 150, alpha: themeName === "light" ? 0.13 : 0.12, radius: 1.0, edge0: 0.55, edge1: 1.0 });
-
-    const topY = 22;
-    const botY = 104;
-    const midY = 63;
-
-    // hairlines
-    ctx.save();
-    ctx.fillStyle = t.hair;
-    ctx.fillRect(64, topY, 1536 - 64, 1);
-    ctx.fillRect(64, botY, 1536 - 64, 1);
-    ctx.restore();
-    // small end ticks (drafting echo)
-    ctx.save();
-    ctx.fillStyle = t.hairStrong;
-    for (const x of [64, 1536]) {
-      ctx.fillRect(x, topY, 1, 6);
-      ctx.fillRect(x, botY - 6, 1, 6);
-    }
-    ctx.restore();
-
-    /* ---------- main row ---------- */
-    drawMark(ctx, img, 64, midY - 15, 30);
-
-    // name
-    setFont(ctx, 600, 18.5, FONT_SANS);
-    ctx.fillStyle = t.text;
-    const nameX = 64 + 30 + 13;
-    ctx.fillText("SENG PORKEAT", nameX, midY + 6.75);
-    const nameW = ctx.measureText("SENG PORKEAT").width;
-
-    // divider + role
-    const dX = nameX + nameW + 16;
-    ctx.save();
-    ctx.fillStyle = t.hairStrong;
-    ctx.fillRect(dX, midY - 9, 1, 18);
-    ctx.restore();
-
-    setFont(ctx, 600, 12.5, FONT_MONO);
-    ctx.fillStyle = t.sub;
-    const roleLabel = "DEVOPS & CLOUD ENGINEER";
-    const roleTr = 1.8;
-    tracked(ctx, roleLabel, dX + 16, midY + 4.55, roleTr);
-
-    // right meta group
-    const metaSize = 13.5;
-    const metaBase = midY + 4.92;
-    const metaTr = 0.2;
-    setFont(ctx, 600, metaSize, FONT_MONO);
-    const siteT = "sengporkeat.com";
-    const ghT = "github.com/PorKeat";
-    setFont(ctx, 500, metaSize, FONT_MONO);
-    const coordsT = "11.5564° N · 104.9282° E";
-    setFont(ctx, 600, metaSize, FONT_MONO);
-    const siteW = measureTracked(ctx, siteT, metaTr);
-    const ghW = measureTracked(ctx, ghT, metaTr);
-    setFont(ctx, 500, metaSize, FONT_MONO);
-    const coordsW = measureTracked(ctx, coordsT, metaTr);
-
-    const sqSize = 5.6;
-    const markerGap = 8;
-    const arrowS = 10;
-    const arrowGap = 5.5;
-    const itemGap = 26;
-
-    const wSite = sqSize + markerGap + siteW + arrowGap + arrowS;
-    const wGh = sqSize + markerGap + ghW + arrowGap + arrowS;
-    const wCoords = 7.4 + markerGap + coordsW;
-    const totalMeta = wSite + itemGap + wGh + itemGap + wCoords;
-    let mx = 1536 - totalMeta;
-
-    // item 1: site (vermilion square register)
-    ctx.save();
-    ctx.fillStyle = t.accent;
-    ctx.fillRect(mx, midY - sqSize / 2, sqSize, sqSize);
-    ctx.restore();
-    setFont(ctx, 600, metaSize, FONT_MONO);
-    ctx.fillStyle = t.text;
-    tracked(ctx, siteT, mx + sqSize + markerGap, metaBase, metaTr);
-    arrowNE(ctx, mx + sqSize + markerGap + siteW + arrowGap + arrowS / 2, metaBase - 4.7, arrowS, t.text, 1.5);
-    ctx.save();
-    ctx.fillStyle = t.hairStrong;
-    ctx.fillRect(mx + sqSize + markerGap, metaBase + 5.4, siteW + arrowGap + arrowS - 1, 1);
-    ctx.restore();
-    mx += wSite + itemGap;
-
-    // item 2: github (ink square register)
-    ctx.save();
-    ctx.fillStyle = t.text;
-    ctx.fillRect(mx, midY - sqSize / 2, sqSize, sqSize);
-    ctx.restore();
-    setFont(ctx, 600, metaSize, FONT_MONO);
-    ctx.fillStyle = t.text;
-    tracked(ctx, ghT, mx + sqSize + markerGap, metaBase, metaTr);
-    arrowNE(ctx, mx + sqSize + markerGap + ghW + arrowGap + arrowS / 2, metaBase - 4.7, arrowS, t.text, 1.5);
-    ctx.save();
-    ctx.fillStyle = t.hairStrong;
-    ctx.fillRect(mx + sqSize + markerGap, metaBase + 5.4, ghW + arrowGap + arrowS - 1, 1);
-    ctx.restore();
-    mx += wGh + itemGap;
-
-    // item 3: coordinates (hollow circle register)
-    ctx.save();
-    ctx.strokeStyle = t.sub;
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.arc(mx + 3.7, midY, 3.7, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-    setFont(ctx, 500, metaSize, FONT_MONO);
-    ctx.fillStyle = t.sub;
-    tracked(ctx, coordsT, mx + 7.4 + markerGap, metaBase, metaTr);
-
-    /* ---------- bottom micro row ---------- */
-    const microBase = 125.6;
-    setFont(ctx, 600, 10, FONT_MONO);
-    ctx.fillStyle = t.sub;
-    ctx.globalAlpha = 0.85;
-    tracked(ctx, "© 2026 SENG PORKEAT", 64, microBase, 1.65);
-    tracked(ctx, "FIG. 02 — FOOTER", 800, microBase, 1.65, "center");
-    ctx.globalAlpha = 1;
-
-    // right: open to new opportunities with vermilion register
-    setFont(ctx, 700, 10, FONT_MONO);
-    const oppT = "OPEN TO NEW OPPORTUNITIES";
-    const oppW = measureTracked(ctx, oppT, 1.7);
-    const oppRight = 1536;
-    const oppStart = oppRight - oppW;
-    ctx.fillStyle = t.text;
-    tracked(ctx, oppT, oppStart, microBase, 1.7);
-    ctx.save();
-    ctx.fillStyle = t.accent;
-    const dot = 5.2;
-    ctx.fillRect(oppStart - 12.5, microBase - 5.5, dot, dot);
-    ctx.restore();
-
-    return canvas.toDataURL("image/png");
-  }
-
-  return { renderHero, renderFooter };
+const r2 = (n) => {
+  const v = Math.round(n * 100) / 100;
+  return Object.is(v, -0) ? 0 : v;
+};
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const smooth = (e0, e1, x) => {
+  const t = clamp((x - e0) / (e1 - e0));
+  return t * t * (3 - 2 * t);
+};
+const polar = (cx, cy, r, deg) => {
+  const a = (deg * Math.PI) / 180;
+  return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+};
+const op = (v) => (v != null && v < 1 ? ` opacity="${r2(v)}"` : "");
+
+/* ------------------------------------------------------------------ */
+/*  Palettes (Signal / Paper)                                          */
+/* ------------------------------------------------------------------ */
+const THEMES = {
+  light: {
+    key: "light",
+    label: "light",
+    bg: "#f2f0eb",
+    text: "#0d0e11",
+    sub: "#5d5a53",
+    accent: "#ff4a1c",
+    hairRgb: "13,14,17",
+    gridAlpha: { hero: 0.17, footer: 0.13 },
+    bloomPeak: 0.055,
+    satPeak: 0.3,
+    satMid: 0.11,
+    secondaryArc: 0.3,
+    tickCardinal: 0.42,
+    tickMinor: 0.22,
+    statusRing: 0.38,
+  },
+  dark: {
+    key: "dark",
+    label: "dark",
+    bg: "#0d0e11",
+    text: "#f2f0eb",
+    sub: "#9c9992",
+    accent: "#ff4a1c",
+    hairRgb: "242,240,235",
+    gridAlpha: { hero: 0.15, footer: 0.12 },
+    bloomPeak: 0.075,
+    satPeak: 0.42,
+    satMid: 0.16,
+    secondaryArc: 0.34,
+    tickCardinal: 0.46,
+    tickMinor: 0.24,
+    statusRing: 0.44,
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/*  Text → path wrappers (svg-text.mjs)                                */
+/* ------------------------------------------------------------------ */
+const T = (text, opts) => textPath(text, opts);
+const M = (text, font, size, tracking = 0) => measure(text, { font, size, tracking });
+
+/** Mono weight mapping: Phase-1 variable weights 600 sit between static 500/700. */
+const MONO = {
+  label: "mono-500", // frame labels, secondary micro copy
+  medium: "mono-500",
+  bold: "mono-700", // wordmark, commands, links, status emphasis
+};
+
+/* ------------------------------------------------------------------ */
+/*  Oni tile mark (embedded from tools/refs/portfolio-icon.svg)        */
+/* ------------------------------------------------------------------ */
+const iconRaw = fs.readFileSync(path.join(REFS_DIR, "portfolio-icon.svg"), "utf8");
+const oniInner = iconRaw
+  .replace(/^[\s\S]*?<svg[^>]*>/, "")
+  .replace(/<\/svg>\s*$/, "")
+  .replace(/id="([^"]+)"/g, 'id="oni-$1"')
+  .replace(/url\(#([^)]+)\)/g, "url(#oni-$1)")
+  .trim();
+
+/** Place the icon so that its visible 44/48 tile occupies visualX..visualX+size. */
+function oni(visualX, visualY, size) {
+  const s = size / 44;
+  const tx = visualX - 2 * s;
+  const ty = visualY - 2 * s;
+  return `<g transform="translate(${r2(tx)} ${r2(ty)}) scale(${Number(s.toFixed(6))})">${oniInner}</g>`;
 }
 
 /* ------------------------------------------------------------------ */
-/*  Node orchestration                                                */
+/*  Vector primitives                                                  */
 /* ------------------------------------------------------------------ */
-/**
- * Re-encode the canvas PNG with sharp (lossless truecolor RGB, no palette
- * quantisation). The clean flat palette + low-noise dot-grid keep files small:
- * heroes ~210–240 KB, footers ~36 KB — comfortably inside the 450 / 150 KB budget.
- */
-async function optimizePng(pngBuffer) {
-  const full = await sharp(pngBuffer)
-    .flatten({ background: "#000000" })
-    .removeAlpha()
-    .png({ compressionLevel: 9, effort: 10, palette: false, adaptiveFiltering: false })
-    .toBuffer();
-  return { buffer: full, size: full.length };
+function arrowNE(x, y, size, color, lw) {
+  const h = size / 2;
+  const e = lw * 0.2;
+  const d =
+    `M${r2(x - h + e)} ${r2(y + h - e)}L${r2(x + h - e)} ${r2(y - h + e)}` +
+    `M${r2(x + h - size * 0.62)} ${r2(y - h + e)}L${r2(x + h - e)} ${r2(y - h + e)}L${r2(x + h - e)} ${r2(y - h + size * 0.62)}`;
+  return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${lw}" stroke-linecap="square" stroke-linejoin="miter"/>`;
 }
 
-async function main() {
-  const browser = await chromium.launch({ executablePath: CHROME_PATH, headless: true });
-  const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1 });
-  page.on("console", (m) => console.log("[page]", m.text()));
-  page.on("pageerror", (e) => console.error("[pageerror]", e.message));
-  await page.setContent(html, { waitUntil: "load" });
+function plusMark(x, y, r, color, lw, opacity) {
+  return `<path d="M${r2(x - r)} ${r2(y)}H${r2(x + r)}M${r2(x)} ${r2(y - r)}V${r2(y + r)}" fill="none" stroke="${color}" stroke-width="${lw}"${op(opacity)}/>`;
+}
 
-  await page.evaluate(async ({ iconUri, pageMainSrc }) => {
-    // Load every face/weight we draw with, then wait for fonts + icon image.
-    const loads = [
-      "400 184px Anton",
-      "400 100px Anton",
-      "500 22px Geist",
-      "600 18.5px Geist",
-      "600 22px Geist",
-      "500 13.5px JBMono",
-      "500 14px JBMono",
-      "500 15px JBMono",
-      "600 10px JBMono",
-      "600 12px JBMono",
-      "600 12.5px JBMono",
-      "600 14px JBMono",
-      "600 15px JBMono",
-      "700 10px JBMono",
-      "700 12.5px JBMono",
-      "700 13.5px JBMono",
-      "700 15px JBMono",
+function arcPath(cx, cy, r, a0, a1) {
+  const [x0, y0] = polar(cx, cy, r, a0);
+  const [x1, y1] = polar(cx, cy, r, a1);
+  const large = Math.abs(a1 - a0) > 180 ? 1 : 0;
+  const sweep = a1 > a0 ? 1 : 0;
+  return `M${r2(x0)} ${r2(y0)}A${r2(r)} ${r2(r)} 0 ${large} ${sweep} ${r2(x1)} ${r2(y1)}`;
+}
+
+/** 0→1 smoothstep grayscale stops (black → white), used inside <mask>s. */
+function fadeToWhiteStops() {
+  return [
+    [0, 0],
+    [0.2, 0.104],
+    [0.4, 0.352],
+    [0.6, 0.648],
+    [0.8, 0.896],
+    [1, 1],
+  ]
+    .map(([o, v]) => {
+      const g = Math.round(255 * v);
+      return `<stop offset="${o}" stop-color="rgb(${g},${g},${g})"/>`;
+    })
+    .join("");
+}
+
+function cornerTicks(x0, y0, x1, y1, ext) {
+  const d = [
+    [x0, y0],
+    [x1, y0],
+    [x0, y1],
+    [x1, y1],
+  ]
+    .map(([x, y]) => `M${r2(x - ext)} ${y}H${r2(x + ext)}M${x} ${r2(y - ext)}V${r2(y + ext)}`)
+    .join("");
+  return d;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Engineering dot-grid (pattern + elliptical luminance mask)         */
+/* ------------------------------------------------------------------ */
+function gridDefs(id, { H, cx, cy, rx, ry, color, edge0, edge1 }) {
+  const stops = [`<stop offset="0" stop-color="#fff"/>`];
+  if (edge0 > 0) stops.push(`<stop offset="${edge0}" stop-color="#fff"/>`);
+  const N = 8;
+  for (let i = 1; i < N; i++) {
+    const u = i / N;
+    const off = edge0 + (edge1 - edge0) * u;
+    const v = 1 - (u * u * (3 - 2 * u));
+    const g = Math.round(255 * v);
+    stops.push(`<stop offset="${r2(off)}" stop-color="rgb(${g},${g},${g})"/>`);
+  }
+  stops.push(`<stop offset="${edge1}" stop-color="#000"/>`);
+  if (edge1 < 1) stops.push(`<stop offset="1" stop-color="#000"/>`);
+  return {
+    defs:
+      `<radialGradient id="${id}-fade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(${cx} ${cy}) scale(${rx} ${ry})">${stops.join("")}</radialGradient>` +
+      `<mask id="${id}-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#${id}-fade)"/></mask>` +
+      `<pattern id="${id}-dots" width="32" height="32" patternUnits="userSpaceOnUse" x="10" y="10"><circle cx="16" cy="16" r="1" fill="${color}"/></pattern>`,
+    rect: (alpha) => `<rect width="${W}" height="${H}" fill="url(#${id}-dots)"${op(alpha)} mask="url(#${id}-mask)"/>`,
+  };
+}
+
+function frameLabel(t, text, x, y, align) {
+  const tr = 1.7;
+  const size = 10;
+  const w = M(text, MONO.label, size, tr);
+  const bx = align === "left" ? x - 9 : x - w - 9;
+  const knockout = `<rect x="${r2(bx)}" y="${r2(y - 6.5)}" width="${r2(w + 18)}" height="13" fill="${t.bg}"/>`;
+  const txt = T(text, {
+    font: MONO.label,
+    size,
+    x,
+    y: r2(y + 3.55),
+    fill: t.sub,
+    anchor: align === "left" ? "start" : "end",
+    tracking: tr,
+    opacity: 0.82,
+  });
+  return knockout + txt;
+}
+
+/* ------------------------------------------------------------------ */
+/*  HERO — 1600 × 560  (geometry mirrors Phase 1 canvas version)       */
+/* ------------------------------------------------------------------ */
+const DISPLAY_SIZE = 184;
+const anton = loadFont("anton");
+const bbS = anton.getPath("SENG", 0, 0, DISPLAY_SIZE).getBoundingBox();
+const bbP = anton.getPath("PORKEAT", 0, 0, DISPLAY_SIZE).getBoundingBox();
+const HERO_NAME = (() => {
+  const capTop = Math.max(-bbS.y1, -bbP.y1);
+  const baseline1 = 104 + capTop; // ink top of line 1 at y = 104
+  const baseline2 = baseline1 + 0.862 * DISPLAY_SIZE; // portfolio-tight leading
+  const xS = 64 - bbS.x1; // ink left edges flush to x = 64
+  const xP = 64 - bbP.x1;
+  const inkRight = xP + bbP.x2;
+  return { baseline1, baseline2, xS, xP, inkRight };
+})();
+
+function heroCss(dotX) {
+  return `<style><![CDATA[
+.sat-orbit,.dial,.dots-orbit{transform-box:view-box;transform-origin:1368px 264px}
+.sat-orbit{animation:pk-orbit 40s linear infinite}
+.sat-glow{animation:pk-breathe 5s ease-in-out infinite alternate}
+.dial{animation:pk-dial 200s linear infinite}
+.dots-orbit{animation:pk-precess 260s linear infinite}
+.star{animation:pk-twinkle 4.6s ease-in-out infinite alternate}
+.pulse{opacity:0;transform-box:view-box;transform-origin:${r2(dotX)}px 60px;animation:pk-pulse 3s cubic-bezier(.2,.6,.3,1) infinite}
+.pulse.p2{animation-delay:1.5s}
+.cursor{animation:pk-blink 1.1s steps(1,end) infinite}
+.scan{transform:translateX(-240px);animation:pk-scan 10s linear infinite}
+@keyframes pk-orbit{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes pk-dial{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes pk-precess{from{transform:rotate(0deg)}to{transform:rotate(-360deg)}}
+@keyframes pk-breathe{from{opacity:.72}to{opacity:1}}
+@keyframes pk-twinkle{from{opacity:.4}to{opacity:1}}
+@keyframes pk-pulse{0%{transform:scale(1);opacity:.55}70%{opacity:.08}100%{transform:scale(2.25);opacity:0}}
+@keyframes pk-blink{0%,54%{opacity:1}55%,100%{opacity:0}}
+@keyframes pk-scan{from{transform:translateX(-240px)}to{transform:translateX(1580px)}}
+@media (prefers-reduced-motion:reduce){.sat-orbit,.sat-glow,.dial,.dots-orbit,.star,.pulse,.cursor,.scan{animation:none!important}}
+]]></style>`;
+}
+
+function buildHero(themeName) {
+  const t = THEMES[themeName];
+  const H = 560;
+  const accent = t.accent;
+  const hair = `rgb(${t.hairRgb})`;
+
+  /* ---------- orbit geometry ---------- */
+  const OCX = 1368;
+  const OCY = 264;
+  const OR = 158;
+  const sat = polar(OCX, OCY, OR, -33);
+  const oR = OR * 1.082;
+  const sR = OR * 1.075;
+  const ringEnd = polar(OCX, OCY, OR, 438);
+  const ringStart = polar(OCX, OCY, OR, 113);
+  const outerA = polar(OCX, OCY, oR, 203);
+  const outerB = polar(OCX, OCY, oR, 265);
+  const ringFadeR = r2(OR * ((325 * Math.PI) / 180) * 0.075); // 7.5% of arc length
+  const outerFadeR = r2(oR * ((62 * Math.PI) / 180) * 0.2); // 20% of arc length
+
+  const fadeDefs =
+    `<radialGradient id="pkFade">${fadeToWhiteStops()}</radialGradient>` +
+    `<mask id="pkRingMask" maskUnits="userSpaceOnUse" x="1180" y="80" width="380" height="380">` +
+    `<rect x="1180" y="80" width="380" height="380" fill="#fff"/>` +
+    `<circle cx="${r2(ringStart[0])}" cy="${r2(ringStart[1])}" r="${ringFadeR}" fill="url(#pkFade)"/>` +
+    `<circle cx="${r2(ringEnd[0])}" cy="${r2(ringEnd[1])}" r="${ringFadeR}" fill="url(#pkFade)"/>` +
+    `</mask>` +
+    `<mask id="pkOuterMask" maskUnits="userSpaceOnUse" x="1180" y="80" width="380" height="380">` +
+    `<rect x="1180" y="80" width="380" height="380" fill="#fff"/>` +
+    `<circle cx="${r2(outerA[0])}" cy="${r2(outerA[1])}" r="${outerFadeR}" fill="url(#pkFade)"/>` +
+    `<circle cx="${r2(outerB[0])}" cy="${r2(outerB[1])}" r="${outerFadeR}" fill="url(#pkFade)"/>` +
+    `</mask>`;
+
+  const bloomR = r2(OR * 1.28);
+  const bloomDefs =
+    `<radialGradient id="pkBloom" gradientUnits="userSpaceOnUse" cx="${OCX}" cy="${OCY}" r="${bloomR}">` +
+    `<stop offset="0" stop-color="${accent}" stop-opacity="${t.bloomPeak}"/>` +
+    `<stop offset="0.117" stop-color="${accent}" stop-opacity="${t.bloomPeak}"/>` +
+    `<stop offset="0.665" stop-color="${accent}" stop-opacity="${r2(t.bloomPeak * 0.42)}"/>` +
+    `<stop offset="1" stop-color="${accent}" stop-opacity="0"/>` +
+    `</radialGradient>`;
+
+  const satDefs =
+    `<radialGradient id="pkSatGlow" gradientUnits="userSpaceOnUse" cx="${r2(sat[0])}" cy="${r2(sat[1])}" r="30">` +
+    `<stop offset="0" stop-color="${accent}" stop-opacity="${t.satPeak}"/>` +
+    `<stop offset="0.07" stop-color="${accent}" stop-opacity="${t.satPeak}"/>` +
+    `<stop offset="0.49" stop-color="${accent}" stop-opacity="${t.satMid}"/>` +
+    `<stop offset="1" stop-color="${accent}" stop-opacity="0"/>` +
+    `</radialGradient>`;
+
+  const scanDefs =
+    `<clipPath id="pkScanClip"><rect x="64" y="477" width="1472" height="2"/></clipPath>` + // rule sits at y = 478
+    `<linearGradient id="pkScan" x1="0" y1="0" x2="1" y2="0">` +
+    `<stop offset="0" stop-color="${accent}" stop-opacity="0"/>` +
+    `<stop offset="0.5" stop-color="${accent}" stop-opacity="0.9"/>` +
+    `<stop offset="1" stop-color="${accent}" stop-opacity="0"/>` +
+    `</linearGradient>`;
+
+  /* ---------- ticks / dotted orbit ---------- */
+  let tickCardinalD = "";
+  let tickMinorD = "";
+  for (let deg = 0; deg < 360; deg += 15) {
+    if (deg > 86 && deg < 130) continue; // quiet gap at the bottom (matches Phase 1)
+    const rad = (deg * Math.PI) / 180;
+    const cardinal = deg % 90 === 0;
+    const r0 = OR + 6;
+    const r1 = OR + (cardinal ? 13 : 9.5);
+    const seg = `M${r2(OCX + Math.cos(rad) * r0)} ${r2(OCY + Math.sin(rad) * r0)}L${r2(OCX + Math.cos(rad) * r1)} ${r2(OCY + Math.sin(rad) * r1)}`;
+    if (cardinal) tickCardinalD += seg;
+    else tickMinorD += seg;
+  }
+
+  const dotR = OR * 0.845;
+  const starDelays = [-0.3, -1.1, -1.9, -2.7, -3.5, -4.3];
+  let starIdx = 0;
+  const orbitStars = [];
+  let orbitDotD = "";
+  for (let i = 0; i < 58; i++) {
+    const a = (i / 58) * Math.PI * 2 + 0.19;
+    const x = r2(OCX + Math.cos(a) * dotR);
+    const y = r2(OCY + Math.sin(a) * dotR);
+    if (i % 9 === 4) {
+      orbitStars.push(
+        `<circle class="star" cx="${x}" cy="${y}" r="1.7" fill="${accent}" opacity="0.78" style="animation-delay:${starDelays[starIdx % starDelays.length]}s"/>`
+      );
+      starIdx++;
+    } else {
+      // zero-length round-cap segment = 2px dot, far leaner than a <circle>
+      orbitDotD += `M${x} ${y}h.01`;
+    }
+  }
+
+  /* ---------- top bar layout (computed early: pulse CSS needs dotX) ---------- */
+  const TOP_C = 60;
+  const wmX = 64 + 34 + 13; // 111
+  const wmY = TOP_C + 4.85;
+  const wmBoldW = M("PORKEAT", MONO.bold, 13.5, 1.55);
+  const statusY = TOP_C + 4.55;
+  const sysW = M("SYS. ONLINE", MONO.label, 12, 1.55);
+  const openW = M("OPEN TO WORK", MONO.bold, 12.5, 1.65);
+  const openRight = 1536 - sysW - 27;
+  const openStart = openRight - openW;
+  const dotX = openStart - 14.5;
+  const divX = 1536 - sysW - 13.5;
+
+  /* ---------- name / role layout ---------- */
+  const nameBottom = HERO_NAME.baseline2;
+  const sq = 18;
+  const sqX = HERO_NAME.inkRight + 15;
+  const sqY = nameBottom - sq;
+  const roleBase = nameBottom + 34;
+  const roleText = "DevOps & Cloud Engineer";
+  const roleW = M(roleText, "geist-600", 22);
+  const div1X = 64 + roleW + 17;
+  const monoSize = 14;
+  const monoBase = roleBase - 1.6;
+  const coordTr = 0.2;
+  const coordText = "11.5564° N, 104.9282° E";
+  const sepText = "  ·  ";
+  const siteText = "sengporkeat.com";
+  const coordW = M(coordText, MONO.medium, monoSize, coordTr);
+  const sepW = M(sepText, MONO.medium, monoSize, coordTr);
+  const siteW = M(siteText, MONO.bold, monoSize, coordTr);
+  const arrowS = 11.5;
+  const arrowGap = 6;
+  const groupW = coordW + sepW + siteW + arrowGap + arrowS;
+  const gx = 1536 - groupW;
+  const ux = gx + coordW + sepW;
+
+  /* ---------- ticker layout ---------- */
+  const ruleY = 478;
+  const tickBase = 510;
+  const tickTr = 0.12;
+  const tickSize = 15;
+  function ticker(x, y, cmd, resp, align) {
+    const segs = [
+      { t: "~ $", font: MONO.bold, fill: accent },
+      { t: " " + cmd, font: MONO.bold, fill: t.text },
+      { t: "  →  ", font: MONO.medium, fill: t.sub, opacity: 0.72 },
+      { t: resp, font: MONO.medium, fill: t.sub },
     ];
-    await Promise.all(loads.map((f) => document.fonts.load(f)));
-    await document.fonts.ready;
-    const img = new Image();
-    img.src = iconUri;
-    await img.decode();
-    window.__oniImg = img;
-    const factory = (0, eval)("(" + pageMainSrc + ")");
-    window.__draw = factory();
-  }, { iconUri, pageMainSrc: pageMain.toString() });
-
-  const jobs = [
-    { name: "hero-light.png", fn: "renderHero", theme: "light" },
-    { name: "hero-dark.png", fn: "renderHero", theme: "dark" },
-    { name: "footer-light.png", fn: "renderFooter", theme: "light" },
-    { name: "footer-dark.png", fn: "renderFooter", theme: "dark" },
-  ];
-
-  for (const job of jobs) {
-    const dataUrl = await page.evaluate(({ fn, theme }) => {
-      return window.__draw[fn](theme, window.__oniImg);
-    }, job);
-    const raw = Buffer.from(dataUrl.split(",")[1], "base64");
-    const { buffer } = await optimizePng(raw);
-    const outPath = path.join(ASSETS_DIR, job.name);
-    fs.writeFileSync(outPath, buffer);
-    const meta = await sharp(buffer).metadata();
-    console.log(
-      `${job.name.padEnd(18)} ${meta.width}x${meta.height}  raw=${(raw.length / 1024).toFixed(0)}KB  final=${(buffer.length / 1024).toFixed(1)}KB  (${buffer.length} bytes)`
-    );
+    let total = 0;
+    for (const s of segs) {
+      s.w = M(s.t, s.font, tickSize, tickTr);
+      total += s.w;
+    }
+    let cx = align === "right" ? x - total : x;
+    const out = [];
+    for (const s of segs) {
+      out.push(
+        T(s.t, { font: s.font, size: tickSize, x: r2(cx), y, fill: s.fill, tracking: tickTr, opacity: s.opacity })
+      );
+      cx += s.w;
+    }
+    return { svg: out.join(""), x0: align === "right" ? x - total : x, x1: cx };
   }
+  const tickL = ticker(64, tickBase, "whoami", "seng porkeat, devops & cloud engineer", "left");
+  const tickR = ticker(1536, tickBase, "kubectl get focus", "cloud-native / developer-tools / secure-delivery", "right");
 
-  await browser.close();
+  /* ---------- defs ---------- */
+  const grid = gridDefs("pkGrid", {
+    H,
+    cx: 800,
+    cy: 280,
+    rx: 900,
+    ry: 368,
+    color: t.text,
+    edge0: 0.36,
+    edge1: 0.98,
+  });
+
+  const defs = [grid.defs, bloomDefs, satDefs, fadeDefs, scanDefs].join("");
+
+  /* ---------- compose body ---------- */
+  const out = [];
+  out.push(`<rect width="${W}" height="${H}" fill="${t.bg}"/>`);
+  out.push(grid.rect(t.gridAlpha.hero));
+
+  /* ===== orbit motif ===== */
+  out.push(`<g id="orbit">`);
+  out.push(`<circle cx="${OCX}" cy="${OCY}" r="${bloomR}" fill="url(#pkBloom)"/>`);
+  // main tapered sweep
+  out.push(
+    `<path d="${arcPath(OCX, OCY, OR, 113, 438)}" fill="none" stroke="${accent}" stroke-width="2.3" opacity="0.94" mask="url(#pkRingMask)"/>`
+  );
+  // outer accent arc (upper-left shoulder)
+  out.push(
+    `<path d="${arcPath(OCX, OCY, oR, 203, 265)}" fill="none" stroke="${accent}" stroke-width="1.25" opacity="0.62" mask="url(#pkOuterMask)"/>`
+  );
+  // secondary hairline arc (lower-right)
+  out.push(
+    `<path d="${arcPath(OCX, OCY, sR, 34, 74)}" fill="none" stroke="${accent}" stroke-width="1" stroke-linecap="round" opacity="${t.secondaryArc}"/>`
+  );
+  // rotating degree-tick dial
+  out.push(
+    `<g class="dial" fill="none" stroke="${t.text}" stroke-width="1">` +
+      `<path d="${tickCardinalD}" opacity="${t.tickCardinal}"/>` +
+      `<path d="${tickMinorD}" opacity="${t.tickMinor}"/>` +
+      `</g>`
+  );
+  // precessing inner dotted orbit with twinkling stars
+  out.push(
+    `<g class="dots-orbit">` +
+      `<path d="${orbitDotD}" fill="none" stroke="${accent}" stroke-width="2" stroke-linecap="round" opacity="0.32"/>` +
+      orbitStars.join("") +
+      `</g>`
+  );
+  // inked inner satellite (static, portfolio echo)
+  out.push(
+    `<circle cx="${r2(OCX - OR * 0.365)}" cy="${r2(OCY + OR * 0.345)}" r="2.7" fill="${t.text}"/>`
+  );
+  // micro plus marks
+  out.push(plusMark(OCX - OR * 0.86, OCY - OR * 0.56, 4.2, accent, 1.1, 0.72));
+  out.push(plusMark(OCX + OR * 0.78, OCY + OR * 0.58, 3.6, t.text, 1.0));
+  // orbiting satellite + glow
+  out.push(
+    `<g class="sat-orbit">` +
+      `<circle class="sat-glow" cx="${r2(sat[0])}" cy="${r2(sat[1])}" r="30" fill="url(#pkSatGlow)"/>` +
+      `<circle cx="${r2(sat[0])}" cy="${r2(sat[1])}" r="7.6" fill="${accent}"/>` +
+      `</g>`
+  );
+  // centre lockup
+  out.push(`<rect x="${r2(OCX - 2.4)}" y="${OCY - 25}" width="4.8" height="4.8" fill="${accent}"/>`);
+  out.push(T("SIGNAL", { font: MONO.bold, size: 10.5, x: OCX, y: OCY - 2.5, fill: t.text, anchor: "middle", tracking: 2.6, opacity: 0.86 }));
+  out.push(`<path d="M${OCX - 14} ${OCY + 5.5}H${OCX + 14}" fill="none" stroke="${hair}" stroke-width="1" opacity="0.34"/>`);
+  out.push(T("#FF4A1C", { font: MONO.medium, size: 9.5, x: OCX, y: OCY + 20, fill: t.sub, anchor: "middle", tracking: 1.9 }));
+  out.push(`</g>`);
+
+  /* ===== inset frame + labels ===== */
+  out.push(
+    `<g id="frame">` +
+      `<rect x="26" y="26" width="1548" height="508" fill="none" stroke="${hair}" stroke-width="1" opacity="0.14"/>` +
+      `<path d="${cornerTicks(26, 26, 1574, 534, 11)}" fill="none" stroke="${hair}" stroke-width="1" opacity="0.34"/>` +
+      frameLabel(t, "FIG. 01 — PROFILE", 48, 26, "left") +
+      frameLabel(t, "CANVAS 1600×560", W - 48, 26, "right") +
+      frameLabel(t, "SIGNAL #FF4A1C", 48, H - 26, "left") +
+      frameLabel(t, "© 2026 SENG PORKEAT", W - 48, H - 26, "right") +
+      `</g>`
+  );
+
+  /* ===== top bar ===== */
+  out.push(`<g id="topbar">`);
+  out.push(oni(64, TOP_C - 17, 34));
+  out.push(T("PORKEAT", { font: MONO.bold, size: 13.5, x: wmX, y: r2(wmY), fill: t.text, tracking: 1.55 }));
+  out.push(T(" / PROFILE", { font: MONO.medium, size: 13.5, x: r2(wmX + wmBoldW), y: r2(wmY), fill: t.sub, tracking: 1.55 }));
+  // status cluster (right)
+  out.push(
+    `<circle cx="${r2(dotX)}" cy="${TOP_C}" r="7.4" fill="none" stroke="${accent}" stroke-width="1" opacity="${t.statusRing}"/>` +
+      `<circle class="pulse" cx="${r2(dotX)}" cy="${TOP_C}" r="7.4" fill="none" stroke="${accent}" stroke-width="1"/>` +
+      `<circle class="pulse p2" cx="${r2(dotX)}" cy="${TOP_C}" r="7.4" fill="none" stroke="${accent}" stroke-width="1"/>` +
+      `<circle cx="${r2(dotX)}" cy="${TOP_C}" r="4.2" fill="${accent}"/>`
+  );
+  out.push(T("OPEN TO WORK", { font: MONO.bold, size: 12.5, x: r2(openStart), y: r2(statusY), fill: t.text, tracking: 1.65 }));
+  out.push(`<path d="M${r2(divX)} ${TOP_C - 6}V${TOP_C + 6}" fill="none" stroke="${hair}" stroke-width="1" opacity="0.14"/>`);
+  out.push(T("SYS. ONLINE", { font: MONO.medium, size: 12, x: 1536, y: r2(statusY), fill: t.sub, anchor: "end", tracking: 1.55, opacity: 0.9 }));
+  out.push(`</g>`);
+
+  // rule under top bar
+  out.push(`<rect x="64" y="88" width="1472" height="1" fill="${hair}" opacity="0.14"/>`);
+
+  /* ===== display name ===== */
+  out.push(`<g id="name">`);
+  out.push(T("SENG", { font: "anton", size: DISPLAY_SIZE, x: r2(HERO_NAME.xS), y: r2(HERO_NAME.baseline1), fill: t.text }));
+  out.push(T("PORKEAT", { font: "anton", size: DISPLAY_SIZE, x: r2(HERO_NAME.xP), y: r2(HERO_NAME.baseline2), fill: t.text }));
+  out.push(`<rect x="${r2(sqX)}" y="${r2(sqY)}" width="${sq}" height="${sq}" fill="${accent}"/>`);
+  out.push(`</g>`);
+
+  /* ===== role / location row ===== */
+  out.push(`<g id="role">`);
+  out.push(T(roleText, { font: "geist-600", size: 22, x: 64, y: r2(roleBase), fill: t.text }));
+  out.push(`<rect x="${r2(div1X)}" y="${r2(roleBase - 16)}" width="1" height="18" fill="${hair}" opacity="0.34"/>`);
+  out.push(T("Phnom Penh, Cambodia", { font: "geist-500", size: 22, x: r2(div1X + 17), y: r2(roleBase), fill: t.sub }));
+  // right meta (mono)
+  out.push(T(coordText, { font: MONO.medium, size: monoSize, x: r2(gx), y: r2(monoBase), fill: t.sub, tracking: coordTr }));
+  out.push(T(sepText, { font: MONO.medium, size: monoSize, x: r2(gx + coordW), y: r2(monoBase), fill: t.sub, tracking: coordTr }));
+  out.push(T(siteText, { font: MONO.bold, size: monoSize, x: r2(ux), y: r2(monoBase), fill: t.text, tracking: coordTr }));
+  out.push(`<rect x="${r2(ux)}" y="${r2(monoBase + 5.2)}" width="${r2(siteW - 2)}" height="1" fill="${hair}" opacity="0.34"/>`);
+  out.push(arrowNE(ux + siteW + arrowGap + arrowS / 2, monoBase - 4.9, arrowS, t.text, 1.6));
+  out.push(`</g>`);
+
+  /* ===== bottom terminal ticker ===== */
+  out.push(`<g id="ticker">`);
+  out.push(`<rect x="64" y="${ruleY}" width="1472" height="1" fill="${hair}" opacity="0.14"/>`);
+  out.push(
+    `<g clip-path="url(#pkScanClip)"><rect class="scan" x="0" y="${r2(ruleY - 0.5)}" width="200" height="1" fill="url(#pkScan)"/></g>`
+  );
+  out.push(tickL.svg);
+  out.push(`<rect class="cursor" x="${r2(tickL.x1 + 5)}" y="${r2(tickBase - 12.1)}" width="8.2" height="14.6" fill="${accent}"/>`);
+  out.push(tickR.svg);
+  out.push(`</g>`);
+
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="pkHeroTitle pkHeroDesc">` +
+    `<title id="pkHeroTitle">Seng Porkeat — DevOps &amp; Cloud Engineer — Signal / Paper hero (${t.label})</title>` +
+    `<desc id="pkHeroDesc">Editorial poster hero: dot-grid paper, inset drafting frame, giant Anton name SENG PORKEAT with a vermilion square stop, animated orbital ring with SIGNAL #FF4A1C lockup, role and location line, and a terminal ticker strip.</desc>` +
+    heroCss(dotX) +
+    `<defs>${defs}</defs>` +
+    out.join("") +
+    `</svg>\n`;
+  return svg;
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+/* ------------------------------------------------------------------ */
+/*  FOOTER — 1600 × 140                                                */
+/* ------------------------------------------------------------------ */
+function footerCss() {
+  return `<style><![CDATA[
+.live{animation:pk-live 3.4s ease-in-out infinite}
+@keyframes pk-live{0%,100%{opacity:1}50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.live{animation:none!important}}
+]]></style>`;
+}
+
+function buildFooter(themeName) {
+  const t = THEMES[themeName];
+  const H = 140;
+  const accent = t.accent;
+  const hair = `rgb(${t.hairRgb})`;
+
+  const topY = 22;
+  const botY = 104;
+  const midY = 63;
+
+  /* ---------- main row layout ---------- */
+  const nameX = 64 + 30 + 13; // 107
+  const nameW = M("SENG PORKEAT", "geist-600", 18.5);
+  const dX = nameX + nameW + 16;
+  const roleLabel = "DEVOPS & CLOUD ENGINEER";
+  const roleTr = 1.8;
+
+  const metaSize = 13.5;
+  const metaBase = midY + 4.92;
+  const metaTr = 0.2;
+  const siteT = "sengporkeat.com";
+  const ghT = "github.com/PorKeat";
+  const coordsT = "11.5564° N · 104.9282° E";
+  const siteW = M(siteT, MONO.bold, metaSize, metaTr);
+  const ghW = M(ghT, MONO.bold, metaSize, metaTr);
+  const coordsW = M(coordsT, MONO.medium, metaSize, metaTr);
+
+  const sqSize = 5.6;
+  const markerGap = 8;
+  const arrowS = 10;
+  const arrowGap = 5.5;
+  const itemGap = 26;
+
+  const wSite = sqSize + markerGap + siteW + arrowGap + arrowS;
+  const wGh = sqSize + markerGap + ghW + arrowGap + arrowS;
+  const wCoords = 7.4 + markerGap + coordsW;
+  const totalMeta = wSite + itemGap + wGh + itemGap + wCoords;
+  let mx = 1536 - totalMeta;
+
+  /* ---------- bottom micro row ---------- */
+  const microBase = 125.6;
+  const oppT = "OPEN TO NEW OPPORTUNITIES";
+  const oppW = M(oppT, MONO.bold, 10, 1.7);
+  const oppStart = 1536 - oppW;
+
+  /* ---------- grid ---------- */
+  const grid = gridDefs("pkFootGrid", {
+    H,
+    cx: 800,
+    cy: 70,
+    rx: 880,
+    ry: 150,
+    color: t.text,
+    edge0: 0.55,
+    edge1: 1.0,
+  });
+
+  const out = [];
+  out.push(`<rect width="${W}" height="${H}" fill="${t.bg}"/>`);
+  out.push(grid.rect(t.gridAlpha.footer));
+
+  /* ---------- hairlines + end ticks ---------- */
+  out.push(`<g id="rules">`);
+  out.push(`<rect x="64" y="${topY}" width="1472" height="1" fill="${hair}" opacity="0.14"/>`);
+  out.push(`<rect x="64" y="${botY}" width="1472" height="1" fill="${hair}" opacity="0.14"/>`);
+  out.push(
+    `<path d="M64 ${topY}V${topY + 6}M1536 ${topY}V${topY + 6}M64 ${botY - 6}V${botY}M1536 ${botY - 6}V${botY}" fill="none" stroke="${hair}" stroke-width="1" opacity="0.34"/>`
+  );
+  out.push(`</g>`);
+
+  /* ---------- main row ---------- */
+  out.push(`<g id="main">`);
+  out.push(oni(64, midY - 15, 30));
+  out.push(T("SENG PORKEAT", { font: "geist-600", size: 18.5, x: nameX, y: r2(midY + 6.75), fill: t.text }));
+  out.push(`<rect x="${r2(dX)}" y="${midY - 9}" width="1" height="18" fill="${hair}" opacity="0.34"/>`);
+  out.push(T(roleLabel, { font: MONO.label, size: 12.5, x: r2(dX + 16), y: r2(midY + 4.55), fill: t.sub, tracking: roleTr }));
+
+  // item 1 — site (vermilion square register)
+  out.push(`<rect x="${r2(mx)}" y="${r2(midY - sqSize / 2)}" width="${sqSize}" height="${sqSize}" fill="${accent}"/>`);
+  out.push(T(siteT, { font: MONO.bold, size: metaSize, x: r2(mx + sqSize + markerGap), y: r2(metaBase), fill: t.text, tracking: metaTr }));
+  out.push(arrowNE(mx + sqSize + markerGap + siteW + arrowGap + arrowS / 2, metaBase - 4.7, arrowS, t.text, 1.5));
+  out.push(
+    `<rect x="${r2(mx + sqSize + markerGap)}" y="${r2(metaBase + 5.4)}" width="${r2(siteW + arrowGap + arrowS - 1)}" height="1" fill="${hair}" opacity="0.34"/>`
+  );
+  mx += wSite + itemGap;
+
+  // item 2 — github (ink square register)
+  out.push(`<rect x="${r2(mx)}" y="${r2(midY - sqSize / 2)}" width="${sqSize}" height="${sqSize}" fill="${t.text}"/>`);
+  out.push(T(ghT, { font: MONO.bold, size: metaSize, x: r2(mx + sqSize + markerGap), y: r2(metaBase), fill: t.text, tracking: metaTr }));
+  out.push(arrowNE(mx + sqSize + markerGap + ghW + arrowGap + arrowS / 2, metaBase - 4.7, arrowS, t.text, 1.5));
+  out.push(
+    `<rect x="${r2(mx + sqSize + markerGap)}" y="${r2(metaBase + 5.4)}" width="${r2(ghW + arrowGap + arrowS - 1)}" height="1" fill="${hair}" opacity="0.34"/>`
+  );
+  mx += wGh + itemGap;
+
+  // item 3 — coordinates (hollow circle register)
+  out.push(`<circle cx="${r2(mx + 3.7)}" cy="${midY}" r="3.7" fill="none" stroke="${t.sub}" stroke-width="1.25"/>`);
+  out.push(T(coordsT, { font: MONO.medium, size: metaSize, x: r2(mx + 7.4 + markerGap), y: r2(metaBase), fill: t.sub, tracking: metaTr }));
+  out.push(`</g>`);
+
+  /* ---------- bottom micro row ---------- */
+  out.push(`<g id="micro">`);
+  out.push(T("© 2026 SENG PORKEAT", { font: MONO.label, size: 10, x: 64, y: microBase, fill: t.sub, tracking: 1.65, opacity: 0.85 }));
+  out.push(T("FIG. 02 — FOOTER", { font: MONO.label, size: 10, x: 800, y: microBase, fill: t.sub, anchor: "middle", tracking: 1.65, opacity: 0.85 }));
+  out.push(T(oppT, { font: MONO.bold, size: 10, x: 1536, y: microBase, fill: t.text, anchor: "end", tracking: 1.7 }));
+  out.push(`<rect class="live" x="${r2(oppStart - 12.5)}" y="${r2(microBase - 5.5)}" width="5.2" height="5.2" fill="${accent}"/>`);
+  out.push(`</g>`);
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="pkFootTitle pkFootDesc">` +
+    `<title id="pkFootTitle">Seng Porkeat — DevOps &amp; Cloud Engineer — footer colophon (${t.label})</title>` +
+    `<desc id="pkFootDesc">Footer strip: oni mask mark with SENG PORKEAT and role label, mono links to sengporkeat.com and github.com/PorKeat, coordinates, and an availability register.</desc>` +
+    footerCss() +
+    `<defs>${grid.defs}</defs>` +
+    out.join("") +
+    `</svg>\n`
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Write outputs                                                      */
+/* ------------------------------------------------------------------ */
+const jobs = [
+  { file: "hero-light.svg", svg: buildHero("light") },
+  { file: "hero-dark.svg", svg: buildHero("dark") },
+  { file: "footer-light.svg", svg: buildFooter("light") },
+  { file: "footer-dark.svg", svg: buildFooter("dark") },
+];
+
+for (const { file, svg } of jobs) {
+  const outPath = path.join(ASSETS_DIR, file);
+  fs.writeFileSync(outPath, svg);
+  const bytes = Buffer.byteLength(svg);
+  console.log(`${file.padEnd(18)} ${(bytes / 1024).toFixed(1)} KB  (${bytes} bytes)`);
+}
