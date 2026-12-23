@@ -64,11 +64,11 @@ I'm **Seng Porkeat** (Alex KGM) — a DevOps & Cloud Engineer and full-stack dev
 Six builds from 2026 — platforms, CI engines and products, shipped end to end:
 
 - **[KubeView](https://github.com/PorKeat/KubeView)** — Kubernetes, in full view. Local-first desktop IDE and operations platform. `Next.js · Tauri 2 · Rust · Go`
-- **[Inko](https://sengporkeat.com/#work)** — Ideas, drawn in ink. Local-first whiteboard with live rooms. `Next.js · React 19 · TypeScript · Excalidraw`
+- **[Inko](https://github.com/PorKeat/Inko)** — Ideas, drawn in ink. Local-first whiteboard with live rooms. `Next.js · React 19 · TypeScript · Excalidraw`
 - **[Nexora](https://github.com/PorKeat/nexora)** — Create once. Synchronize everywhere. Secrets and environment config platform. `Spring Boot 4 · Java 25 · PostgreSQL · Go`
-- **[Orbitask](https://sengporkeat.com/#work)** — Team boards that move with you. Realtime kanban, sprints and files. `Next.js 16 · Prisma 6 · PostgreSQL · Keycloak` · **[Live ↗](https://orbitask.unity-workspace.com)**
+- **[Orbitask](https://github.com/PorKeat/orbitask)** — Team boards that move with you. Realtime kanban, sprints and files. `Next.js 16 · Prisma 6 · PostgreSQL · Keycloak` · **[Live ↗](https://orbitask.unity-workspace.com)**
 
-**Also shipped:** [Shachi](https://sengporkeat.com/#work) — command deck for remote Linux (SSH, SFTP, databases, clusters) · [LynxCI](https://sengporkeat.com/#work) — self-hosted CI/CD engine.
+**Also shipped:** [Shachi](https://github.com/PorKeat/Shachi) — command deck for remote Linux (SSH, SFTP, databases, clusters) · [LynxCI](https://github.com/PorKeat/LynxCI) — self-hosted CI/CD engine.
 
 Case studies, process notes and screenshots: **[sengporkeat.com/#work ↗](https://sengporkeat.com/#work)**
 
