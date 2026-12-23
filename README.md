@@ -1,125 +1,97 @@
-<div align="center">
-  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:4a0000,50:b30000,100:ff003c&height=250&section=header&text=My%20Profile&fontSize=80&fontAlignY=38&desc=DevOps%20Engineer%20|%20Cloud%20and%20Automation%20Enthusiast&descAlignY=60&descSize=22&fontColor=ffffff&v=1" alt="Header" />
-</div>
+<!--
+  Generated artwork — edit the generators, not the PNGs in assets/.
+  Every card ships as a light/dark pair picked by prefers-color-scheme:
+    NODE_PATH=/Users/alexkgm/portfoliio/node_modules node tools/gen-hero.mjs
+    NODE_PATH=/Users/alexkgm/portfoliio/node_modules node tools/gen-cards.mjs
+  gen-hero.mjs draws the hero and footer; gen-cards.mjs draws the terminal, work and
+  signal cards. Figures mirror the sengporkeat.com GitHub snapshot (138 repos · 5 stars
+  · 9 followers) — refresh the portfolio data and these cards together. Badges are the
+  only remote images (shields.io and komarev.com).
+-->
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.png">
+  <img src="assets/hero-light.png" alt="Hero poster: Seng Porkeat — DevOps & Cloud Engineer, Phnom Penh, Cambodia. Orbital signal mark, open to work, sengporkeat.com." width="100%">
+</picture>
 
 <div align="center">
-  <a href="https://sengporkeat.com">
-    <img src="https://profilo.sengporkeat.com/api/svg/premium-hero?name=Seng+Porkeat&titles=DevOps+Engineer,Cloud+Architect,Automation+Enthusiast&location=Cambodia&email=alexkgm2412@gmail.com&education=IT+Professional+at+ISTAD&portfolio=https://sengporkeat.com&skills=Backend,Frontend,DevOps,UXUI&theme=dark&accent1=ff003c&accent2=b30000&accent3=4a0000&style=gradient&avatarUrl=https://github.com/PorKeat.png&v=2" alt="Profile Hero Banner" width="100%" />
-  </a>
+  <br>
+  <a href="https://sengporkeat.com"><img alt="Portfolio — sengporkeat.com" src="https://img.shields.io/badge/Portfolio-sengporkeat.com-c9320b?style=flat-square&labelColor=0d0e11"></a>
+  <a href="mailto:alexkgm2412@gmail.com"><img alt="Email — alexkgm2412@gmail.com" src="https://img.shields.io/badge/Email-alexkgm2412%40gmail.com-1a1c21?style=flat-square&labelColor=0d0e11"></a>
+  <a href="https://t.me/porkeat"><img alt="Telegram — @porkeat" src="https://img.shields.io/badge/Telegram-%40porkeat-1a1c21?style=flat-square&labelColor=0d0e11"></a>
+  <a href="https://www.linkedin.com/in/por-keat-06202134b"><img alt="LinkedIn — Seng Porkeat" src="https://img.shields.io/badge/LinkedIn-Seng%20Porkeat-1a1c21?style=flat-square&labelColor=0d0e11"></a>
 </div>
 
-<div align="center">
-  <img src="https://komarev.com/ghpvc/?username=PorKeat&color=ff003c&labelColor=000000&style=for-the-badge&label=PROFILE+VIEWS" alt="Profile Views" />
-</div>
+## 01 / Profile
+
+I like the unglamorous parts of software: the pipeline that has to pass, the cluster that has to stay up, the secret that must never leak, and the interface that keeps it all calm to operate.
+
+I'm **Seng Porkeat** (Alex KGM) — a DevOps & Cloud Engineer and full-stack developer in Phnom Penh. I build cloud-native platforms, developer tools and secure delivery pipelines. Currently an IT professional in DevOps at ISTAD and studying MIS at SETEC Institute · ISTAD.
+
+| Key | Value |
+| :-- | :-- |
+| `location` | Phnom Penh, Cambodia · `11.5564° N, 104.9282° E` |
+| `studying` | MIS at SETEC Institute · ISTAD |
+| `focus` | Cloud-native infrastructure · developer tooling · secure delivery |
+| `status` | Open to new opportunities — full-time, freelance, open source |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/terminal-dark.png">
+  <img src="assets/terminal-light.png" alt="Terminal card: whoami → seng porkeat, devops & cloud engineer; kubectl get focus → cloud-native, developer-tools, secure-delivery; cat now.txt → building KubeView, Inko & Nexora; curl status → open to new opportunities. Side panel: uptime 99.99%, exit code 0, region Phnom Penh, KH." width="100%">
+</picture>
+
+## 02 / Stack
+
+**Cloud & orchestration** — Clusters, workloads and infrastructure as code.<br>![Kubernetes](https://img.shields.io/badge/Kubernetes-1a1c21?style=flat-square&logo=kubernetes&logoColor=ff4a1c) ![Docker](https://img.shields.io/badge/Docker-1a1c21?style=flat-square&logo=docker&logoColor=ff4a1c) ![Helm](https://img.shields.io/badge/Helm-1a1c21?style=flat-square&logo=helm&logoColor=ff4a1c) ![Terraform](https://img.shields.io/badge/Terraform-1a1c21?style=flat-square&logo=terraform&logoColor=ff4a1c) ![Ansible](https://img.shields.io/badge/Ansible-1a1c21?style=flat-square&logo=ansible&logoColor=ff4a1c) ![Argo CD](https://img.shields.io/badge/Argo%20CD-1a1c21?style=flat-square&logo=argo&logoColor=ff4a1c) ![Linux](https://img.shields.io/badge/Linux-1a1c21?style=flat-square&logo=linux&logoColor=ff4a1c)
+
+**CI/CD & reliability** — Pipelines that build, test and deploy on every push.<br>![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-1a1c21?style=flat-square&logo=githubactions&logoColor=ff4a1c) ![Jenkins](https://img.shields.io/badge/Jenkins-1a1c21?style=flat-square&logo=jenkins&logoColor=ff4a1c) ![GitLab CI](https://img.shields.io/badge/GitLab%20CI-1a1c21?style=flat-square&logo=gitlab&logoColor=ff4a1c) ![Prometheus](https://img.shields.io/badge/Prometheus-1a1c21?style=flat-square&logo=prometheus&logoColor=ff4a1c) ![Grafana](https://img.shields.io/badge/Grafana-1a1c21?style=flat-square&logo=grafana&logoColor=ff4a1c) ![Woodpecker CI](https://img.shields.io/badge/Woodpecker%20CI-1a1c21?style=flat-square)
+
+**Product engineering** — Typed front ends, services and native shells.<br>![TypeScript](https://img.shields.io/badge/TypeScript-1a1c21?style=flat-square&logo=typescript&logoColor=ff4a1c) ![Next.js](https://img.shields.io/badge/Next.js-1a1c21?style=flat-square&logo=nextdotjs&logoColor=ff4a1c) ![React](https://img.shields.io/badge/React-1a1c21?style=flat-square&logo=react&logoColor=ff4a1c) ![Go](https://img.shields.io/badge/Go-1a1c21?style=flat-square&logo=go&logoColor=ff4a1c) ![Java](https://img.shields.io/badge/Java-1a1c21?style=flat-square&logo=openjdk&logoColor=ff4a1c) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-1a1c21?style=flat-square&logo=springboot&logoColor=ff4a1c) ![Python](https://img.shields.io/badge/Python-1a1c21?style=flat-square&logo=python&logoColor=ff4a1c) ![Rust](https://img.shields.io/badge/Rust-1a1c21?style=flat-square&logo=rust&logoColor=ff4a1c) ![Tauri](https://img.shields.io/badge/Tauri-1a1c21?style=flat-square&logo=tauri&logoColor=ff4a1c)
+
+**Data & security** — Storage, identity and secrets with an audit trail.<br>![PostgreSQL](https://img.shields.io/badge/PostgreSQL-1a1c21?style=flat-square&logo=postgresql&logoColor=ff4a1c) ![MongoDB](https://img.shields.io/badge/MongoDB-1a1c21?style=flat-square&logo=mongodb&logoColor=ff4a1c) ![Keycloak](https://img.shields.io/badge/Keycloak-1a1c21?style=flat-square&logo=keycloak&logoColor=ff4a1c) ![HashiCorp Vault](https://img.shields.io/badge/HashiCorp%20Vault-1a1c21?style=flat-square&logo=vault&logoColor=ff4a1c) ![AWS](https://img.shields.io/badge/AWS-1a1c21?style=flat-square) ![Google Cloud](https://img.shields.io/badge/Google%20Cloud-1a1c21?style=flat-square&logo=googlecloud&logoColor=ff4a1c) ![DigitalOcean](https://img.shields.io/badge/DigitalOcean-1a1c21?style=flat-square&logo=digitalocean&logoColor=ff4a1c)
+
+## 03 / Selected Work
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/work-dark.png">
+  <img src="assets/work-light.png" alt="Selected work, four projects from 2026: 01 KubeView — Kubernetes, in full view; 02 Inko — Ideas, drawn in ink; 03 Nexora — Create once. Synchronize everywhere; 04 Orbitask — Team boards that move with you." width="100%">
+</picture>
 
 <br>
 
-<table width="100%" border="0" align="center">
-  <tr>
-    <td width="40%" valign="top">
-      <h3><img src="https://icongr.am/feather/user.svg?size=24&color=ff003c" alt="icon" /> Professional Profile</h3>
-      <ul>
-        <li><img src="https://icongr.am/feather/briefcase.svg?size=14&color=ff003c" alt="icon" /> <b>DevOps & Cloud Engineer</b> specializing in highly available infrastructure.</li>
-        <li><img src="https://icongr.am/feather/crosshair.svg?size=14&color=ff003c" alt="icon" /> Architecting & Automating <b>CI/CD Pipelines & Cloud Native deployments</b>.</li>
-        <li><img src="https://icongr.am/feather/terminal.svg?size=14&color=ff003c" alt="icon" /> Managing <b>Infrastructure as Code (IaC)</b> using Terraform & Ansible.</li>
-        <li><img src="https://icongr.am/feather/lock.svg?size=14&color=ff003c" alt="icon" /> Implementing secure secret management with <b>HashiCorp Vault</b>.</li>
-        <li><img src="https://icongr.am/feather/mail.svg?size=14&color=ff003c" alt="icon" /> Connect: <a href="https://t.me/porkeat"><b>t.me/porkeat</b></a> | <a href="mailto:alexkgm2412@gmail.com"><b>alexkgm2412@gmail.com</b></a></li>
-      </ul>
-      <br>
-      <h3><img src="https://icongr.am/feather/link.svg?size=24&color=ff003c" alt="icon" /> Let's Connect</h3>
-      <a href="https://www.linkedin.com/in/por-keat-06202134b"><img src="https://img.shields.io/badge/LinkedIn-000000?style=flat-square&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmMDAzYyIgZD0iTTIwLjQ0NyAyMC40NTJoLTMuNTU0di01LjU2OWMwLTEuMzI4LS4wMjctMy4wMzctMS44NTItMy4wMzctMS44NTMgMC0yLjEzNiAxLjQ0NS0yLjEzNiAyLjkzOXY1LjY2N0g5LjM1MVY5aDMuNDE0djEuNTYxaC4wNDZjLjQ3Ny0uOSAxLjYzNy0xLjg1IDMuMzctMS44NSAzLjYwMSAwIDQuMjY3IDIuMzcgNC4yNjcgNS40NTV2Ni4yODZ6TTUuMzM3IDcuNDMzYy0xLjE0NCAwLTIuMDYzLS45MjYtMi4wNjMtMi4wNjUgMC0xLjEzOC45Mi0yLjA2MyAyLjA2My0yLjA2MyAxLjE0IDAgMi4wNjQuOTI1IDIuMDY0IDIuMDYzIDAgMS4xMzktLjkyNSAyLjA2NS0yLjA2NCAyLjA2NXptMS43ODIgMTMuMDE5SDMuNTU1VjloMy41NjR2MTEuNDUyek0yMi4yMjUgMEgxLjc3MUMuNzkyIDAgMCAuNzc0IDAgMS43Mjl2MjAuNTQyQzAgMjMuMjI3Ljc5MiAyNCAxLjc3MSAyNGgyMC40NTFDMjMuMiAyNCAyNCAyMy4yMjcgMjQgMjIuMjcxVjEuNzI5QzI0IC43NzQgMjMuMiAwIDIyLjIyMiAwaC4wMDN6Ii8+PC9zdmc+Cg==" alt="LinkedIn"></a>
-      <a href="https://t.me/porkeat"><img src="https://img.shields.io/badge/Telegram-000000?style=flat-square&logo=telegram&logoColor=ff003c" alt="Telegram"></a>
-      <a href="https://www.facebook.com/share/1APiD3X11b/"><img src="https://img.shields.io/badge/Facebook-000000?style=flat-square&logo=Facebook&logoColor=ff003c" alt="Facebook"></a>
-      <a href="https://www.instagram.com/alex_.kgm?igsh=MXZ1dnFmYTc2dmY3dw=="><img src="https://img.shields.io/badge/Instagram-000000?style=flat-square&logo=Instagram&logoColor=ff003c" alt="Instagram"></a>
-    </td>
-    <td width="60%" valign="top">
-      <h3><img src="https://icongr.am/feather/tool.svg?size=24&color=ff003c" alt="icon" /> Tech Stack & Tools</h3>
-      <p>
-        <b>Cloud & Infrastructure</b><br>
-        <img src="https://img.shields.io/badge/AWS-000000?style=flat-square&logo=amazonaws&logoColor=ff003c" alt="AWS" />
-        <img src="https://img.shields.io/badge/DigitalOcean-000000?style=flat-square&logo=digitalocean&logoColor=ff003c" alt="DigitalOcean" />
-        <img src="https://img.shields.io/badge/Google%20Cloud-000000?style=flat-square&logo=google-cloud&logoColor=ff003c" alt="GCP" />
-        <img src="https://img.shields.io/badge/Linux-000000?style=flat-square&logo=linux&logoColor=ff003c" alt="Linux" />
-        <img src="https://img.shields.io/badge/Terraform-000000?style=flat-square&logo=terraform&logoColor=ff003c" alt="Terraform" />
-        <img src="https://img.shields.io/badge/NGINX-000000?style=flat-square&logo=nginx&logoColor=ff003c" alt="Nginx" />
-      </p>
-      <p>
-        <b>Containers & Orchestration</b><br>
-        <img src="https://img.shields.io/badge/Docker-000000?style=flat-square&logo=docker&logoColor=ff003c" alt="Docker" />
-        <img src="https://img.shields.io/badge/Kubernetes-000000?style=flat-square&logo=kubernetes&logoColor=ff003c" alt="Kubernetes" />
-        <img src="https://img.shields.io/badge/Helm-000000?style=flat-square&logo=helm&logoColor=ff003c" alt="Helm" />
-      </p>
-      <p>
-        <b>CI/CD, GitOps & Automation</b><br>
-        <img src="https://img.shields.io/badge/ArgoCD-000000?style=flat-square&logo=argo&logoColor=ff003c" alt="ArgoCD" />
-        <img src="https://img.shields.io/badge/GitHub%20Actions-000000?style=flat-square&logo=githubactions&logoColor=ff003c" alt="GitHub Actions" />
-        <img src="https://img.shields.io/badge/GitLab%20CI-000000?style=flat-square&logo=gitlab&logoColor=ff003c" alt="GitLab CI" />
-        <img src="https://img.shields.io/badge/Jenkins-000000?style=flat-square&logo=jenkins&logoColor=ff003c" alt="Jenkins" />
-        <img src="https://img.shields.io/badge/Ansible-000000?style=flat-square&logo=ansible&logoColor=ff003c" alt="Ansible" />
-      </p>
-      <p>
-        <b>Observability & Security</b><br>
-        <img src="https://img.shields.io/badge/Prometheus-000000?style=flat-square&logo=prometheus&logoColor=ff003c" alt="Prometheus" />
-        <img src="https://img.shields.io/badge/Grafana-000000?style=flat-square&logo=grafana&logoColor=ff003c" alt="Grafana" />
-        <img src="https://img.shields.io/badge/SonarQube-000000?style=flat-square&logo=sonar&logoColor=ff003c" alt="SonarQube" />
-        <img src="https://img.shields.io/badge/Vault-000000?style=flat-square&logo=vault&logoColor=ff003c" alt="HashiCorp Vault" />
-      </p>
-      <p>
-        <b>Programming & Scripting</b><br>
-        <img src="https://img.shields.io/badge/Python-000000?style=flat-square&logo=python&logoColor=ff003c" alt="Python" />
-        <img src="https://img.shields.io/badge/Bash-000000?style=flat-square&logo=gnu-bash&logoColor=ff003c" alt="Bash" />
-        <img src="https://img.shields.io/badge/Go-000000?style=flat-square&logo=go&logoColor=ff003c" alt="Go" />
-        <img src="https://img.shields.io/badge/Java-000000?style=flat-square&logo=openjdk&logoColor=ff003c" alt="Java" />
-        <img src="https://img.shields.io/badge/Node.js-000000?style=flat-square&logo=node.js&logoColor=ff003c" alt="Node.js" />
-      </p>
-    </td>
-  </tr>
-</table>
+Six builds from 2026 — platforms, CI engines and products, shipped end to end:
 
-<br>
+- **[KubeView](https://github.com/PorKeat/KubeView)** — Kubernetes, in full view. Local-first desktop IDE and operations platform. `Next.js · Tauri 2 · Rust · Go`
+- **[Inko](https://sengporkeat.com/#work)** — Ideas, drawn in ink. Local-first whiteboard with live rooms. `Next.js · React 19 · TypeScript · Excalidraw`
+- **[Nexora](https://github.com/PorKeat/nexora)** — Create once. Synchronize everywhere. Secrets and environment config platform. `Spring Boot 4 · Java 25 · PostgreSQL · Go`
+- **[Orbitask](https://sengporkeat.com/#work)** — Team boards that move with you. Realtime kanban, sprints and files. `Next.js 16 · Prisma 6 · PostgreSQL · Keycloak` · **[Live ↗](https://orbitask.unity-workspace.com)**
 
-### <img src="https://icongr.am/feather/box.svg?size=28&color=ff003c" alt="icon" /> Featured Projects
+**Also shipped:** [Shachi](https://sengporkeat.com/#work) — command deck for remote Linux (SSH, SFTP, databases, clusters) · [LynxCI](https://sengporkeat.com/#work) — self-hosted CI/CD engine.
+
+Case studies, process notes and screenshots: **[sengporkeat.com/#work ↗](https://sengporkeat.com/#work)**
+
+## 04 / Signal
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/signal-dark.png">
+  <img src="assets/signal-light.png" alt="GitHub snapshot, 2026: 138 public repositories, 5 stars, 9 followers. Language share: Python 33%, TypeScript 17.2%, JavaScript 13%, Jinja 12.6%, HTML 8.7%, Go 5.3%, Java 3.3%, HCL 1.7%, CSS 1.7%, Shell 0.8%, other 4.6%." width="100%">
+</picture>
 
 <div align="center">
-  <a href="https://github.com/PorKeat/a8s-jenkins">
-    <img src="https://github-readme-stats-eight-theta.vercel.app/api/pin/?username=PorKeat&repo=a8s-jenkins&theme=dark&bg_color=000000&title_color=ff003c&text_color=ffffff&icon_color=ff003c&border_color=ff003c&v=5" width="470" />
-  </a>
-  <a href="https://github.com/PorKeat/a8s-vault">
-    <img src="https://github-readme-stats-eight-theta.vercel.app/api/pin/?username=PorKeat&repo=a8s-vault&theme=dark&bg_color=000000&title_color=ff003c&text_color=ffffff&icon_color=ff003c&border_color=ff003c&v=5" width="470" />
-  </a>
+  <br>
+  <a href="https://www.linkedin.com/in/por-keat-06202134b"><img alt="LinkedIn — Seng Porkeat" src="https://img.shields.io/badge/LinkedIn-Seng%20Porkeat-1a1c21?style=flat-square&labelColor=0d0e11"></a>
+  <a href="https://t.me/porkeat"><img alt="Telegram — @porkeat" src="https://img.shields.io/badge/Telegram-%40porkeat-1a1c21?style=flat-square&labelColor=0d0e11&logo=telegram&logoColor=ff4a1c"></a>
+  <a href="https://www.facebook.com/share/1APiD3X11b/"><img alt="Facebook — Seng Porkeat" src="https://img.shields.io/badge/Facebook-Seng%20Porkeat-1a1c21?style=flat-square&labelColor=0d0e11&logo=facebook&logoColor=ff4a1c"></a>
+  <a href="https://www.instagram.com/alex_.kgm"><img alt="Instagram — alex_.kgm" src="https://img.shields.io/badge/Instagram-alex__.kgm-1a1c21?style=flat-square&labelColor=0d0e11&logo=instagram&logoColor=ff4a1c"></a>
+  <a href="mailto:alexkgm2412@gmail.com"><img alt="Email — alexkgm2412@gmail.com" src="https://img.shields.io/badge/Email-alexkgm2412%40gmail.com-1a1c21?style=flat-square&labelColor=0d0e11&logo=gmail&logoColor=ff4a1c"></a>
+  <br><br>
+  <a href="https://sengporkeat.com">Portfolio — sengporkeat.com</a> · <a href="https://sengporkeat.com/seng-porkeat-cv.pdf">CV — seng-porkeat-cv.pdf</a> · <a href="https://github.com/PorKeat">GitHub — github.com/PorKeat</a>
+  <br><br>
+  <img alt="Profile views" src="https://komarev.com/ghpvc/?username=PorKeat&color=c9320b&labelColor=0d0e11&style=flat-square&label=PROFILE+VIEWS">
+  <br>
 </div>
 
-<br>
-
-### <img src="https://icongr.am/feather/bar-chart-2.svg?size=28&color=ff003c" alt="icon" /> GitHub Stats
-
-<div align="center">
-  <img src="https://github-readme-stats-eight-theta.vercel.app/api?username=PorKeat&hide_title=false&hide_rank=false&show_icons=true&disable_animations=false&bg_color=000000&title_color=ff003c&text_color=ffffff&icon_color=ff003c&border_color=ff003c&hide_border=false&v=5" alt="stats graph" />
-  <img src="https://github-readme-streak-stats.herokuapp.com/?user=PorKeat&theme=dark&background=000000&border=ff003c&ring=ff003c&fire=ff003c&currStreakNum=ffffff&sideNums=ffffff&currStreakLabel=ff003c&sideLabels=ff003c&dates=ffffff&v=5" alt="streak graph" />
-</div>
-
-<br>
-
-<div align="center">
-  <img src="https://github-readme-stats-eight-theta.vercel.app/api/top-langs?username=PorKeat&locale=en&hide_title=false&layout=compact&card_width=962&langs_count=5&bg_color=000000&title_color=ff003c&text_color=ffffff&icon_color=ff003c&border_color=ff003c&hide_border=false&v=5" alt="languages graph" />
-</div>
-
-<br>
-
-<div align="center">
-  <img src="https://github-readme-activity-graph.vercel.app/graph?username=PorKeat&bg_color=000000&color=ff003c&line=ff003c&point=ffffff&area=true&hide_border=true&custom_title=Recent%20Activity&v=5" alt="activity graph" />
-</div>
-
-<br>
-
-<div align="center">
-  <picture>
-    <img alt="github 3D contribution graph" src="https://raw.githubusercontent.com/PorKeat/PorKeat/main/profile-3d-contrib/profile-red-theme.svg?v=2">
-  </picture>
-</div>
-
-<br>
-
-<div align="center">
-  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:ff003c,50:b30000,100:4a0000&height=100&section=footer&v=1" alt="Footer" />
-</div>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/footer-dark.png">
+  <img src="assets/footer-light.png" alt="Footer strip: Seng Porkeat — DevOps & Cloud Engineer. sengporkeat.com, github.com/PorKeat, 11.5564° N, 104.9282° E. Open to new opportunities." width="100%">
+</picture>

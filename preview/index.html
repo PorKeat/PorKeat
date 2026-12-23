@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-theme-choice="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f2f0eb" id="meta-theme-color">
+  <title>Seng Porkeat — Profile Preview</title>
+  <meta name="description" content="Local preview of the PorKeat GitHub profile README, rendered through GitHub's markdown API in light and dark themes.">
+  <link rel="icon" type="image/svg+xml" href="/tools/refs/portfolio-icon.svg">
+  <link rel="preload" href="/tools/fonts/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/tools/fonts/Geist.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/tools/fonts/JetBrainsMono.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/preview/preview.css">
+  <script>
+    /* Set the theme before first paint so there is no flash. Mirrors preview.js. */
+    (function () {
+      try {
+        var c = localStorage.getItem('pk-preview-theme');
+        var q = new URLSearchParams(location.search).get('theme');
+        if (q === 'light' || q === 'dark' || q === 'auto') c = q;
+        if (c !== 'light' && c !== 'dark') c = 'auto';
+        var d = c === 'dark' || (c === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var r = document.documentElement;
+        r.dataset.theme = d ? 'dark' : 'light';
+        r.dataset.themeChoice = c;
+        r.style.colorScheme = d ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#readme-card">Skip to README</a>
+
+  <!-- Canvas layer: drafting grid, drifting orbit, vignette. aria-hidden + fixed behind content. -->
+  <canvas id="bg-canvas" class="bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- Editorial margin marks (only visible when the viewport is wide enough to leave gutters) -->
+  <div class="margin-marks" aria-hidden="true">
+    <span class="margin-mark margin-mark--left"><i class="margin-mark__sq"></i>SIGNAL #FF4A1C — CANVAS</span>
+    <span class="margin-mark margin-mark--right">11.5564° N · 104.9282° E<i class="margin-mark__sq"></i></span>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar__inner">
+      <div class="brand">
+        <img class="brand__mark" src="/tools/refs/portfolio-icon.svg" width="28" height="28" alt="" aria-hidden="true">
+        <span class="brand__label">
+          <span class="brand__label-long"><span class="brand__label-name">Seng Porkeat</span><span class="brand__label-dash" aria-hidden="true"> — </span><span class="brand__label-rest">Profile Preview</span></span>
+          <span class="brand__label-short">Preview</span>
+        </span>
+      </div>
+
+      <div class="topbar__tools">
+        <span class="edit-note" id="edit-note" title="README.md is rendered live through GitHub's markdown API">
+          <span class="edit-note__dot" aria-hidden="true"></span>
+          <span class="edit-note__text">edited README.md</span>
+        </span>
+
+        <button class="icon-btn" id="refresh-btn" type="button" aria-label="Re-render README.md through GitHub" title="Re-render README.md through GitHub (bypass cache)">
+          <svg class="icon-btn__icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89"/>
+            <path d="M13.5 2.5v3h-3"/>
+          </svg>
+        </button>
+
+        <div class="segmented" id="theme-control" role="radiogroup" aria-label="Color theme" data-choice="auto">
+          <span class="segmented__thumb" aria-hidden="true"></span>
+          <button class="segmented__btn" type="button" role="radio" aria-checked="true"  tabindex="0"  data-value="auto">Auto</button>
+          <button class="segmented__btn" type="button" role="radio" aria-checked="false" tabindex="-1" data-value="light">Light</button>
+          <button class="segmented__btn" type="button" role="radio" aria-checked="false" tabindex="-1" data-value="dark">Dark</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- GitHub-profile-like header, editorial treatment -->
+    <section class="profile" aria-label="GitHub profile">
+      <div class="profile__inner col">
+        <div class="profile__avatar">
+          <svg class="avatar-orbit" viewBox="0 0 150 150" aria-hidden="true">
+            <circle class="avatar-orbit__track" cx="75" cy="75" r="72.5"/>
+            <circle class="avatar-orbit__arc" cx="75" cy="75" r="72.5"/>
+            <circle class="avatar-orbit__halo" cx="75" cy="2.5" r="9"/>
+            <circle class="avatar-orbit__dot" cx="75" cy="2.5" r="3.4"/>
+          </svg>
+          <span class="avatar-frame">
+            <img src="/preview/avatar.png" width="320" height="320" alt="Seng Porkeat's GitHub avatar">
+          </span>
+        </div>
+
+        <div class="profile__id">
+          <p class="eyebrow"><span class="eyebrow__sq" aria-hidden="true"></span>FIG. 01 — GITHUB PROFILE</p>
+          <h1 class="profile__name">Seng Porkeat</h1>
+          <p class="profile__sub">
+            <span class="profile__handle">PorKeat</span>
+            <span class="dot-sep" aria-hidden="true">·</span>
+            <a class="profile__url" href="https://github.com/PorKeat" target="_blank" rel="noopener">github.com/PorKeat <span class="arrow" aria-hidden="true">↗</span></a>
+          </p>
+          <p class="profile__bio">DevOps &amp; Cloud Engineer · Phnom Penh, Cambodia</p>
+          <p class="profile__meta">
+            <a href="https://github.com/PorKeat?tab=followers" target="_blank" rel="noopener"><b>9</b> followers</a>
+            <span class="dot-sep" aria-hidden="true">·</span>
+            <a href="https://github.com/PorKeat?tab=repositories" target="_blank" rel="noopener"><b>138</b> repositories</a>
+            <span class="dot-sep" aria-hidden="true">·</span>
+            <a href="https://github.com/PorKeat?tab=stars" target="_blank" rel="noopener"><b>5</b> stars</a>
+          </p>
+        </div>
+
+        <div class="profile__actions">
+          <div class="clock" title="Local time in Phnom Penh, Cambodia">
+            <span class="clock__label">Phnom Penh · ICT</span>
+            <time class="clock__time" id="clock" datetime="">00:00:00</time>
+          </div>
+          <button class="follow-btn" id="follow-btn" type="button" aria-pressed="false">
+            <span class="follow-btn__icon" aria-hidden="true">
+              <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path class="follow-btn__plus-h" d="M6 1.2v9.6"/>
+                <path class="follow-btn__plus-v" d="M1.2 6h9.6"/>
+                <path class="follow-btn__check" d="M1.7 6.3l2.8 2.8 5.8-6.2"/>
+              </svg>
+            </span>
+            <span class="follow-btn__label">Follow</span>
+          </button>
+        </div>
+      </div>
+
+      <nav class="tabs" aria-label="Profile sections">
+        <div class="tabs__inner col">
+          <a class="tab is-active" href="#readme-card" aria-current="page">Overview</a>
+          <a class="tab" href="https://github.com/PorKeat?tab=repositories" target="_blank" rel="noopener">Repositories <span class="tab__count">138</span></a>
+          <a class="tab" href="https://github.com/PorKeat?tab=stars" target="_blank" rel="noopener">Stars <span class="tab__count">5</span></a>
+          <span class="tabs__meta">README.md&nbsp;&nbsp;·&nbsp;&nbsp;GFM&nbsp;&nbsp;·&nbsp;&nbsp;PorKeat/PorKeat</span>
+        </div>
+      </nav>
+    </section>
+
+    <!-- README.md as GitHub renders it -->
+    <section class="readme-shell col" id="readme-card" aria-label="README.md preview">
+      <article class="readme-card">
+        <div class="readme-card__bar">
+          <span class="file-tab">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 1.8h5.2L12.8 5.4v8.8H4z"/><path d="M9.2 1.8v3.6h3.6"/>
+            </svg>
+            README.md
+          </span>
+          <span class="readme-card__meta" id="render-meta">rendering via GitHub…</span>
+        </div>
+        <div class="readme-body">
+          <div class="markdown-body" id="readme" aria-live="polite" aria-busy="true">
+            <!-- Skeleton is injected by preview.js so the static markup stays clean -->
+          </div>
+        </div>
+      </article>
+
+      <footer class="foot">
+        <span class="foot__item">SENG PORKEAT — PROFILE PREVIEW</span>
+        <span class="foot__item foot__item--mid">RENDERED VIA GITHUB MARKDOWN API · NOT AFFILIATED WITH GITHUB</span>
+        <a class="foot__item foot__link" href="https://github.com/PorKeat" target="_blank" rel="noopener">github.com/PorKeat <span aria-hidden="true">↗</span></a>
+      </footer>
+    </section>
+  </main>
+
+  <noscript>
+    <div class="noscript col">This preview needs JavaScript to fetch the README from <code>/api/readme</code> and render it.</div>
+  </noscript>
+
+  <script src="/preview/preview.js" defer></script>
+</body>
+</html>

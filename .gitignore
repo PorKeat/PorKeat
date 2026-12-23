@@ -1,0 +1,5 @@
+# local scratch / preview captures
+.design/
+preview/shots/
+node_modules/
+.DS_Store
