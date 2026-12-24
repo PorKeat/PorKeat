@@ -29,6 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { measure, loadFont } from './lib/svg-text.mjs';
+import { ambient } from './lib/svg-fx.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -141,7 +142,7 @@ class TypeEngine {
       if (glyph.path && glyph.path.commands && glyph.path.commands.length) glyphs.push({ font, size, glyph, gx });
     });
     const idx = this.runs.length;
-    this.runs.push({ glyphs, y, fill, fo: o.fo });
+    this.runs.push({ glyphs, y, fill, fo: o.fo, stroke: o.stroke, attrs: o.attrs, cls: o.cls });
     return '\uE000' + idx + '\uE001';
   }
 
@@ -179,7 +180,10 @@ class TypeEngine {
         if (id) inner += `<use href="#${id}" x="${fmtT(Math.round(g.gx * 10))}"/>`;
         else inner += `<path d="${serializeCommands(g.glyph.getPath(0, 0, g.size).commands, g.gx, 0)}"/>`;
       }
-      return `<g fill="${r.fill}"${r.fo != null ? ` fill-opacity="${r.fo}"` : ''}${r.y ? ` transform="translate(0 ${n(r.y)})"` : ''}>${inner}</g>`;
+      const paint = r.stroke != null
+        ? `fill="none" stroke="${r.fill}" stroke-width="${r.stroke}"`
+        : `fill="${r.fill}"${r.fo != null ? ` fill-opacity="${r.fo}"` : ''}`;
+      return `<g${r.cls ? ` class="${r.cls}"` : ''} ${paint}${r.attrs ? ' ' + r.attrs : ''}${r.y ? ` transform="translate(0 ${n(r.y)})"` : ''}>${inner}</g>`;
     });
 
     body = body.replace(/\uE000(\d+)\uE001/g, (_, i) => rendered[+i]);
@@ -194,36 +198,40 @@ function svgDoc(w, h, title, body, opts = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Shared motifs
+// Shared motifs + Ember Field ambient + motion helpers
 // ---------------------------------------------------------------------------
 const tw = (str, font, size, tracking = 0) => measure(str, { font, size, tracking });
 
-/** Engineering dot-grid with quantised opacity levels (zero-length round-cap strokes). */
-function dotGrid(W, H, th, o) {
-  const { spacing = 24, r = 1.05, a0 = 0, a1 = 0.15, x0 = 0, x1 = 1, levels = 7, skip = null } = o;
-  const color = th === 'dark' ? PAPER : INK;
-  const buckets = new Map();
-  for (let y = 12; y < H - 4; y += spacing) {
-    for (let x = 12; x < W - 4; x += spacing) {
-      if (skip && skip(x, y)) continue;
-      let t = (x / W - x0) / (x1 - x0);
-      t = Math.max(0, Math.min(1, t));
-      t = t * t * (3 - 2 * t);
-      const a = a0 + (a1 - a0) * t * (0.78 + 0.22 * (1 - y / H));
-      if (a <= 0.004) continue;
-      const norm = (a - a0) / (a1 - a0);
-      const lv = Math.max(0, Math.min(levels - 1, Math.round(norm * (levels - 1))));
-      const op = Math.round((a0 + (a1 - a0) * (lv / (levels - 1))) * 1000) / 1000;
-      if (op < 0.008) continue;
-      if (!buckets.has(op)) buckets.set(op, []);
-      buckets.get(op).push(`M${x} ${y}h.01`);
-    }
+/** Ember Field ambient with per-file unique id (`<prefix>L` / `<prefix>D`). */
+function fx(th, w, h, prefix, o = {}) {
+  return ambient({ theme: th, w, h, id: prefix + (th === 'light' ? 'L' : 'D'), ...o });
+}
+
+const CAP_CACHE = new Map();
+/** Cap height in px of a font at a size (bbox probe on "H"). */
+function capH(fontKey, size) {
+  let r = CAP_CACHE.get(fontKey);
+  if (r == null) {
+    const b = loadFont(fontKey).getPath('H', 0, 0, 100).getBoundingBox();
+    r = -b.y1 / 100;
+    CAP_CACHE.set(fontKey, r);
   }
-  let out = '';
-  for (const op of [...buckets.keys()].sort((a, b) => a - b)) {
-    out += `<path d="${buckets.get(op).join('')}" stroke="${color}" stroke-opacity="${op}" stroke-width="${n1(2 * r)}" stroke-linecap="round"/>`;
+  return r * size;
+}
+
+/** Smooth periodic waveform hairline path (phase-shift safe for seamless CSS loops). */
+function waveD(x0, x1, step, cy, amp, period, phase) {
+  const pts = [];
+  for (let x = x0; x <= x1 + 1e-6; x += step) {
+    pts.push([x, cy + amp * Math.sin((2 * Math.PI * (x - x0)) / period + phase)]);
   }
-  return out;
+  let d = `M${n(pts[0][0])} ${n(pts[0][1])}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+    d += `Q${n(pts[i][0])} ${n(pts[i][1])} ${n(mx)} ${n(my)}`;
+  }
+  const last = pts[pts.length - 1];
+  return d + `L${n(last[0])} ${n(last[1])}`;
 }
 
 /** Printer registration marks in the four corners. */
@@ -379,17 +387,33 @@ function terminalSVG(th) {
   const surface = th === 'light' ? '#111216' : '#16171b';
   const chrome = th === 'light' ? '#18191e' : '#1d1e23';
 
-  const style = `.cursor{animation:blink 1.12s steps(1,end) infinite}@keyframes blink{0%,55%{opacity:1}56%,100%{opacity:0}}.live{animation:pulse 3s ease-in-out infinite}@keyframes pulse{50%{opacity:.5}}@media (prefers-reduced-motion:reduce){.cursor,.live{animation:none}}`;
+  const light = th === 'light';
+  const style =
+    `.cursor{animation:blink 1.12s steps(1,end) infinite}@keyframes blink{0%,55%{opacity:1}56%,100%{opacity:0}}` +
+    `.live{animation:pulse 3s ease-in-out infinite}@keyframes pulse{50%{opacity:.5}}` +
+    `.tglow{animation:tglow 9s ease-in-out infinite alternate}@keyframes tglow{from{opacity:.55}to{opacity:1}}` +
+    `.tscan{animation:tscan 11s linear infinite}@keyframes tscan{from{transform:translateY(-44px)}to{transform:translateY(564px)}}` +
+    `@media (prefers-reduced-motion:reduce){.cursor,.live,.tglow,.tscan{animation:none}}`;
   const extraDefs =
-    `<filter id="shadow" filterUnits="userSpaceOnUse" x="0" y="0" width="1310" height="560" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="${th === 'light' ? 22 : 24}" stdDeviation="${th === 'light' ? 23 : 26}" flood-color="${th === 'light' ? '#0d0e11' : '#000000'}" flood-opacity="${th === 'light' ? 0.22 : 0.62}"/></filter>` +
-    `<clipPath id="cardClip"><rect x="${X}" y="${Y}" width="${CW}" height="${CH}" rx="${RAD}"/></clipPath>`;
+    `<filter id="shadow" filterUnits="userSpaceOnUse" x="0" y="0" width="1310" height="560" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="${light ? 22 : 24}" stdDeviation="${light ? 23 : 26}" flood-color="${light ? '#0d0e11' : '#000000'}" flood-opacity="${light ? 0.22 : 0.62}"/></filter>` +
+    `<clipPath id="cardClip"><rect x="${X}" y="${Y}" width="${CW}" height="${CH}" rx="${RAD}"/></clipPath>` +
+    `<radialGradient id="tEmber" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff4a1c" stop-opacity="${light ? 0.3 : 0.46}"/><stop offset=".55" stop-color="#ff4a1c" stop-opacity="${light ? 0.1 : 0.16}"/><stop offset="1" stop-color="#ff4a1c" stop-opacity="0"/></radialGradient>` +
+    `<linearGradient id="tScan" x1="0" y1="0" x2="0" y2="1"><stop offset=".35" stop-color="#ff4a1c" stop-opacity="0"/><stop offset="1" stop-color="#ff4a1c" stop-opacity="${light ? 0.13 : 0.2}"/></linearGradient>` +
+    `<linearGradient id="tScanLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff4a1c" stop-opacity="0"/><stop offset=".22" stop-color="#ff4a1c" stop-opacity="${light ? 0.4 : 0.62}"/><stop offset=".78" stop-color="#ff4a1c" stop-opacity="${light ? 0.4 : 0.62}"/><stop offset="1" stop-color="#ff4a1c" stop-opacity="0"/></linearGradient>`;
 
-  let s = '';
-  s += `<rect width="${W}" height="${H}" fill="${P.bg}"/>`;
-  s += dotGrid(W, H, th, {
-    spacing: 26, r: 1.1, a0: 0.03, a1: 0.16, x0: 0.15, x1: 1.0, levels: 6,
-    skip: (x, y) => x > 58 && x < 1198 && y > 50 && y < 470
+  // Ember Field ambient (blooms pushed toward the visible margins + right gutter)
+  let s = fx(th, W, H, 'term', {
+    seed: 11, intensity: 1, particles: 26,
+    blooms: [
+      { x: 0.9, y: 0.34, r: 0.5, color: '#ff4a1c', op: light ? 0.2 : 0.3 },
+      { x: 0.06, y: 0.92, r: 0.42, color: '#f08a42', op: light ? 0.16 : 0.16 },
+      { x: 0.5, y: 0.02, r: 0.36, color: '#ff4a1c', op: light ? 0.1 : 0.14 },
+      { x: 0.74, y: 0.98, r: 0.4, color: '#c9320b', op: light ? 0.1 : 0.14 }
+    ]
   });
+  // vermilion ember glow seeping from behind the card edge + slow scanline behind card
+  s += `<ellipse class="tglow" cx="1010" cy="436" rx="560" ry="260" fill="url(#tEmber)"/>`;
+  s += `<g class="tscan" transform="translate(0 -44)"><rect x="0" y="0" width="${W}" height="40" fill="url(#tScan)"/><rect x="0" y="40" width="${W}" height="1.4" fill="url(#tScanLine)"/></g>`;
   s += regMarks(W, H, th);
 
   // card + shadow + chrome + border
@@ -482,11 +506,28 @@ function workSVG(th) {
   const E = new TypeEngine();
   const W = 1600, H = 800;
   const L = 64, R = 1536;
+  const light = th === 'light';
   const style = `.arr{animation:nudge 5.6s ease-in-out infinite}@keyframes nudge{0%,64%,100%{transform:translate(0,0)}76%{transform:translate(3px,-3px)}}@media (prefers-reduced-motion:reduce){.arr{animation:none}}`;
+  const extraDefs =
+    `<linearGradient id="wSpine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff4a1c" stop-opacity="${light ? 0.16 : 0.22}"/><stop offset=".5" stop-color="#ff4a1c" stop-opacity="${light ? 0.05 : 0.07}"/><stop offset="1" stop-color="#ff4a1c" stop-opacity="0"/></linearGradient>` +
+    `<linearGradient id="wEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff4a1c" stop-opacity="0"/><stop offset=".34" stop-color="#ff4a1c" stop-opacity="${light ? 0.5 : 0.72}"/><stop offset=".76" stop-color="#ff4a1c" stop-opacity="${light ? 0.5 : 0.72}"/><stop offset="1" stop-color="#ff4a1c" stop-opacity="0"/></linearGradient>`;
 
-  let s = '';
-  s += `<rect width="${W}" height="${H}" fill="${P.bg}"/>`;
-  s += dotGrid(W, H, th, { spacing: 24, r: 1.05, a0: 0, a1: 0.15, x0: 0.4, x1: 1.0, levels: 7 });
+  // Ember Field ambient + ember wash from left spine
+  let s = fx(th, W, H, 'work', {
+    seed: 23, intensity: 0.95, particles: 30,
+    blooms: [
+      { x: -0.02, y: 0.46, r: 0.55, color: '#ff4a1c', op: light ? 0.16 : 0.2 },
+      { x: 0.86, y: 0.18, r: 0.5, color: '#ff4a1c', op: light ? 0.16 : 0.24 },
+      { x: 0.18, y: 0.96, r: 0.45, color: '#f08a42', op: light ? 0.14 : 0.14 },
+      { x: 0.7, y: 0.82, r: 0.45, color: '#c9320b', op: light ? 0.08 : 0.12 }
+    ]
+  });
+  s += `<rect x="0" y="0" width="280" height="${H}" fill="url(#wSpine)"/>`;
+  s += `<rect x="0" y="0" width="2" height="${H}" fill="url(#wEdge)"/>`;
+  // giant outlined watermark behind the index rows
+  s += E.add('WORK', 'anton', 300, R + 14, 778, P.ink, {
+    anchor: 'end', stroke: 1.7, attrs: `stroke-opacity="${light ? 0.085 : 0.14}" stroke-linejoin="round"`
+  });
   s += regMarks(W, H, th);
 
   // header
@@ -516,7 +557,7 @@ function workSVG(th) {
   s += E.add('SIGNAL #FF4A1C · 1600 × 800', 'mono-500', 12, R, 741, P.sec, { anchor: 'end', tracking: 1.5 });
 
   const out = E.finalize(s);
-  return svgDoc(W, H, 'Selected work 2026 — KubeView, Inko, Nexora, Orbitask', out.body, { defs: out.defs, style });
+  return svgDoc(W, H, 'Selected work 2026 — KubeView, Inko, Nexora, Orbitask', out.body, { defs: extraDefs + out.defs, style });
 }
 
 // ---------------------------------------------------------------------------
@@ -542,16 +583,28 @@ function signalSVG(th) {
   const BAR_Y = 256, BAR_H = 36, GAP = 2.5, BAR_W = R - L;
   const clipId = 'barclip';
 
+  const light = th === 'light';
   const style =
     `.seg{transform-box:fill-box;transform-origin:left center;animation:segGrow .78s cubic-bezier(.2,.75,.2,1) backwards}@keyframes segGrow{from{transform:scaleX(0)}}` +
     `.segO{animation:fadeIn .45s ease-out .5s backwards}@keyframes fadeIn{from{opacity:0}}` +
     `.live{animation:pulse 3s ease-in-out infinite}@keyframes pulse{50%{opacity:.5}}` +
-    `@media (prefers-reduced-motion:reduce){.seg,.segO,.live{animation:none}}`;
+    `.w1{animation:waveShift 18s linear infinite}.w2{animation:waveShift 11s linear infinite}@keyframes waveShift{to{transform:translateX(-120px)}}` +
+    `@media (prefers-reduced-motion:reduce){.seg,.segO,.live,.w1,.w2{animation:none}}`;
   const extraDefs = `<clipPath id="${clipId}"><rect x="${L}" y="${BAR_Y}" width="${BAR_W}" height="${BAR_H}" rx="4"/></clipPath>`;
 
-  let s = '';
-  s += `<rect width="${W}" height="${H}" fill="${P.bg}"/>`;
-  s += dotGrid(W, H, th, { spacing: 24, r: 1.05, a0: 0, a1: 0.15, x0: 0.42, x1: 1.0, levels: 7 });
+  // Ember Field ambient
+  let s = fx(th, W, H, 'sig', {
+    seed: 31, intensity: 0.9, particles: 22,
+    blooms: [
+      { x: 0.88, y: 0.26, r: 0.5, color: '#ff4a1c', op: light ? 0.18 : 0.27 },
+      { x: 0.05, y: 0.92, r: 0.42, color: '#f08a42', op: light ? 0.15 : 0.15 },
+      { x: 0.44, y: -0.06, r: 0.36, color: '#ff4a1c', op: light ? 0.09 : 0.13 },
+      { x: 0.64, y: 0.9, r: 0.42, color: '#c9320b', op: light ? 0.09 : 0.12 }
+    ]
+  });
+  // faint animated waveform hairlines behind the bar zone (one period = one loop shift)
+  s += `<g class="w1"><path d="${waveD(-120, 1720, 10, 274, 30, 120, 0)}" stroke="${P.ink}" stroke-opacity="${light ? 0.16 : 0.18}" stroke-width="1.2" stroke-linecap="round"/></g>`;
+  s += `<g class="w2"><path d="${waveD(-120, 1720, 10, 274, 20, 120, 2.1)}" stroke="${ACC}" stroke-opacity="${light ? 0.34 : 0.5}" stroke-width="1.2" stroke-linecap="round"/></g>`;
   s += regMarks(W, H, th);
 
   // top micro row
@@ -709,10 +762,21 @@ function stackSVG(th) {
   const W = 1600, H = 720;
   const L = 64, R = 1536, XR = 524, TOP = 100, ROWH = 131;
   const sc = th === 'dark' ? PAPER : INK;
+  const light = th === 'light';
 
-  let s = '';
-  s += `<rect width="${W}" height="${H}" fill="${P.bg}"/>`;
-  s += dotGrid(W, H, th, { spacing: 28, r: 1.1, a0: 0, a1: 0.14, x0: 0.44, x1: 1.0, levels: 7 });
+  // Ember Field ambient + faint outlined STACK watermark behind the chip rows
+  let s = fx(th, W, H, 'stack', {
+    seed: 43, intensity: 0.9, particles: 32,
+    blooms: [
+      { x: 0.9, y: 0.24, r: 0.5, color: '#ff4a1c', op: light ? 0.17 : 0.25 },
+      { x: 0.07, y: 0.88, r: 0.45, color: '#f08a42', op: light ? 0.14 : 0.15 },
+      { x: 0.32, y: -0.06, r: 0.4, color: '#ff4a1c', op: light ? 0.09 : 0.12 },
+      { x: 0.66, y: 0.84, r: 0.44, color: '#c9320b', op: light ? 0.08 : 0.11 }
+    ]
+  });
+  s += E.add('STACK', 'anton', 280, R + 12, 622, P.ink, {
+    anchor: 'end', stroke: 1.7, attrs: `stroke-opacity="${light ? 0.075 : 0.125}" stroke-linejoin="round"`
+  });
   s += regMarks(W, H, th);
 
   // header
@@ -767,7 +831,73 @@ function stackSVG(th) {
 }
 
 // ---------------------------------------------------------------------------
-// 5) LINK CHIPS — theme-neutral ink pills (44px tall)
+// 5) PROFILE FACTS — 1600 × 360 (new "At a glance" spec sheet)
+// ---------------------------------------------------------------------------
+const FACTS = [
+  { idx: '01', label: 'BASED IN', value: 'Phnom Penh, Cambodia', meta: '11.5564° N, 104.9282° E' },
+  { idx: '02', label: 'STUDYING', value: 'MIS at SETEC Institute · ISTAD' },
+  { idx: '03', label: 'FOCUS', value: 'Cloud-native infrastructure · developer tooling · secure delivery' },
+  { idx: '04', label: 'STATUS', value: 'Open to new opportunities', meta: 'FULL-TIME · FREELANCE · OPEN SOURCE', status: true }
+];
+
+function factsSVG(th) {
+  const P = THEMES[th];
+  const E = new TypeEngine();
+  const W = 1600, H = 360;
+  const L = 64, R = 1536;
+  const light = th === 'light';
+  const style =
+    `.live{animation:pulse 3s ease-in-out infinite}@keyframes pulse{50%{opacity:.5}}` +
+    `.ping{transform-box:fill-box;transform-origin:center;animation:ping 3s cubic-bezier(.2,.6,.3,1) infinite}@keyframes ping{0%{transform:scale(.8);opacity:.55}70%,100%{transform:scale(2.4);opacity:0}}` +
+    `@media (prefers-reduced-motion:reduce){.live,.ping{animation:none}}`;
+
+  // Ember Field ambient
+  let s = fx(th, W, H, 'facts', {
+    seed: 57, intensity: 0.95, particles: 20,
+    blooms: [
+      { x: 0.88, y: 0.28, r: 0.54, color: '#ff4a1c', op: light ? 0.18 : 0.27 },
+      { x: 0.06, y: 0.9, r: 0.44, color: '#f08a42', op: light ? 0.15 : 0.15 },
+      { x: 0.46, y: -0.06, r: 0.36, color: '#ff4a1c', op: light ? 0.09 : 0.13 },
+      { x: 0.66, y: 0.86, r: 0.42, color: '#c9320b', op: light ? 0.09 : 0.12 }
+    ]
+  });
+  s += regMarks(W, H, th);
+
+  // header strip
+  s += `<circle cx="69" cy="67.5" r="5" fill="${ACC}"/>`;
+  s += E.add('AT A GLANCE', 'mono-700', 14.5, 86, 72.5, P.ink, { tracking: 2.4 });
+  s += E.add('FIG. 04 — FACTS', 'mono-500', 13, R, 72, P.sec, { anchor: 'end', tracking: 1.6 });
+  s += `<rect x="${L}" y="88" width="${R - L}" height="1.5" fill="${P.ink}"/>`;
+
+  // 4-row editorial spec sheet
+  const TOP = 88, ROWH = 46;
+  const capIdx = capH('anton', 28), capVal = capH('anton', 36), capMon = capH('mono-700', 19);
+  FACTS.forEach((f, i) => {
+    const ry = TOP + i * ROWH;
+    const mid = ry + ROWH / 2;
+    if (i > 0) s += hairRect(L, ry, R - L, 1, th);
+    s += E.add(f.idx, 'anton', 28, L, mid + capIdx / 2, ACC);
+    s += E.add(f.label, 'mono-700', 19, 136, mid + capMon / 2, P.sec, { tracking: 1.9 });
+    if (f.status) {
+      s += `<circle class="ping" cx="307" cy="${mid}" r="6.5" fill="none" stroke="${ACC}" stroke-width="1.4" opacity="0.4"/>`;
+      s += `<circle class="live" cx="307" cy="${mid}" r="6.5" fill="${ACC}"/>`;
+    }
+    s += E.add(f.value.toUpperCase(), 'anton', 36, 330, mid + capVal / 2, P.ink);
+    if (f.meta) s += E.add(f.meta, 'mono-500', 19, R, mid + capMon / 2, P.sec, { anchor: 'end', tracking: 0.8 });
+  });
+  const endY = TOP + FACTS.length * ROWH; // 272
+  s += `<rect x="${L}" y="${endY}" width="${R - L}" height="1.5" fill="${P.ink}"/>`;
+
+  // footer
+  s += E.add('GITHUB.COM/PORKEAT', 'mono-500', 12, L, 305, P.sec, { tracking: 1.5 });
+  s += E.add(`SIGNAL #FF4A1C · 1600 × ${H}`, 'mono-500', 12, R, 305, P.sec, { anchor: 'end', tracking: 1.45 });
+
+  const out = E.finalize(s);
+  return svgDoc(W, H, 'At a glance — based in Phnom Penh, Cambodia (11.5564° N, 104.9282° E); studying MIS at SETEC Institute · ISTAD; focus cloud-native infrastructure, developer tooling and secure delivery; open to new opportunities, full-time, freelance and open source.', out.body, { defs: out.defs, style });
+}
+
+// ---------------------------------------------------------------------------
+// 6) LINK CHIPS — theme-neutral ink pills (44px tall) with sheen + ember glow
 // ---------------------------------------------------------------------------
 /** Simplified oni-mask mark adapted from the portfolio icon (24×24 space). */
 function oniGlyph() {
@@ -797,19 +927,52 @@ function chipSVG(chip) {
   const ix = padL, iy = (H - iconBox) / 2;
   const ixScale = Math.round((iconBox / 24) * 1000) / 1000;
   const base = H / 2 + (GEIST_CAP * fs) / 2;
+  const id = chip.slug;
+  const R0 = H / 2 - 0.5;
+  const linkedin = chip.icon === 'linkedin';
+  const gradientIcon = !linkedin && chip.icon !== 'oni';
 
-  let icon = '';
+  let defs =
+    `<linearGradient id="${id}-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2026"/><stop offset="1" stop-color="#0b0c0e"/></linearGradient>` +
+    `<linearGradient id="${id}-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f0eb" stop-opacity=".38"/><stop offset=".5" stop-color="#f2f0eb" stop-opacity=".1"/><stop offset="1" stop-color="#ff4a1c" stop-opacity=".58"/></linearGradient>` +
+    `<radialGradient id="${id}-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff4a1c" stop-opacity=".5"/><stop offset=".55" stop-color="#ff4a1c" stop-opacity=".14"/><stop offset="1" stop-color="#ff4a1c" stop-opacity="0"/></radialGradient>` +
+    `<linearGradient id="${id}-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff4a1c" stop-opacity=".3"/><stop offset="1" stop-color="#ff4a1c" stop-opacity=".06"/></linearGradient>` +
+    `<clipPath id="${id}-clip"><rect x=".5" y=".5" width="${W - 1}" height="${H - 1}" rx="${R0}"/></clipPath>`;
+  if (linkedin) {
+    defs += `<linearGradient id="${id}-acc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a48"/><stop offset=".55" stop-color="#ff4a1c"/><stop offset="1" stop-color="#d9360c"/></linearGradient>`;
+  } else if (gradientIcon) {
+    defs += `<linearGradient id="${id}-ico" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a48"/><stop offset=".55" stop-color="#ff4a1c"/><stop offset="1" stop-color="#e63c10"/></linearGradient>`;
+  }
+
+  let icon;
   if (chip.icon === 'oni') icon = oniGlyph();
-  else if (chip.icon === 'linkedin') icon = `<rect width="24" height="24" rx="5" fill="${ACC}"/>` + centeredText('in', 'geist-700', 14.2, 12, 12.2, INK);
-  else icon = `<path fill="${ACC}" d="${iconD(chip.icon)}"/>`;
+  else if (linkedin) {
+    // richer ember tile, slightly enlarged inside the plate
+    icon = `<rect width="24" height="24" rx="5.2" fill="url(#${id}-acc)"/>` +
+      `<path d="M5.2 1.2H18.8" stroke="#ffffff" stroke-opacity=".32" stroke-linecap="round"/>` +
+      centeredText('in', 'geist-700', 14.2, 12, 12.2, '#101114');
+  } else icon = `<path fill="url(#${id}-ico)" d="${iconD(chip.icon)}"/>`;
 
   let s = '';
-  s += `<rect x=".5" y=".5" width="${W - 1}" height="${H - 1}" rx="${H / 2 - 0.5}" fill="${INK}" stroke="${PAPER}" stroke-opacity="0.2"/>`;
-  s += `<g transform="translate(${ix} ${iy}) scale(${ixScale})">${icon}</g>`;
+  // pill body: vertical gradient + inner ember glows + top sheen + gradient rim
+  s += `<rect x=".5" y=".5" width="${W - 1}" height="${H - 1}" rx="${R0}" fill="url(#${id}-bg)"/>`;
+  s += `<g clip-path="url(#${id}-clip)">` +
+    `<ellipse cx="26" cy="48" rx="84" ry="36" fill="url(#${id}-glow)"/>` +
+    `<ellipse cx="${W - 8}" cy="-6" rx="48" ry="22" fill="url(#${id}-glow)" opacity=".5"/>` +
+    `<rect x="18" y="1.3" width="${W - 36}" height="1" rx=".5" fill="#ffffff" fill-opacity=".18"/>` +
+    `</g>`;
+  s += `<rect x=".5" y="0.5" width="${W - 1}" height="${H - 1}" rx="${R0}" fill="none" stroke="url(#${id}-rim)"/>`;
+  // warm icon plate
+  s += `<rect x="${ix - 3.5}" y="${iy - 3.5}" width="27" height="27" rx="8" fill="url(#${id}-tile)" stroke="#ff4a1c" stroke-opacity=".32"/>`;
+  s += `<path d="M${ix + 4} ${iy - 2.3}H${ix + 16}" stroke="#ffffff" stroke-opacity=".26" stroke-linecap="round"/>`;
+  // icon
+  if (linkedin) s += `<g transform="translate(${ix - 1} ${iy - 1}) scale(${Math.round((22 / 24) * 1000) / 1000})">${icon}</g>`;
+  else s += `<g transform="translate(${ix} ${iy}) scale(${ixScale})">${icon}</g>`;
+  // label
   s += E.add(chip.label, 'geist-600', fs, ix + iconBox + gap, base, PAPER);
 
   const out = E.finalize(s);
-  return svgDoc(W, H, chip.label, out.body, { defs: out.defs });
+  return svgDoc(W, H, chip.label, out.body, { defs: defs + out.defs });
 }
 
 // ---------------------------------------------------------------------------
@@ -830,6 +993,7 @@ function main() {
     sizes[`work-${th}.svg`] = save(path.join(ASSETS, `work-${th}.svg`), workSVG(th));
     sizes[`signal-${th}.svg`] = save(path.join(ASSETS, `signal-${th}.svg`), signalSVG(th));
     sizes[`stack-${th}.svg`] = save(path.join(ASSETS, `stack-${th}.svg`), stackSVG(th));
+    sizes[`facts-${th}.svg`] = save(path.join(ASSETS, `facts-${th}.svg`), factsSVG(th));
   }
   for (const chip of LINK_CHIPS) {
     sizes[`chips/${chip.slug}.svg`] = save(path.join(CHIPS, `${chip.slug}.svg`), chipSVG(chip));

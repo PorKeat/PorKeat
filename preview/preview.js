@@ -4,7 +4,7 @@
    - Rewrites relative asset paths to repo-root URLs, swaps <picture> variants
      to follow the effective theme, shows tasteful placeholders for missing art
    - Drives the Auto / Light / Dark control, follows prefers-color-scheme,
-     persists the choice, and paints the drafting-canvas background layer
+     persists the choice, and paints the Ember Field ambient canvas layer
    ========================================================================== */
 (() => {
   'use strict';
@@ -36,45 +36,181 @@
   };
 
   /* ------------------------------------------------------------------ */
-  /* Canvas background — drafting grid + slow orbit + vignette           */
+  /* Ember Field — layered ambient canvas behind the page                */
+  /*   Pre-rendered static layers (per theme): fine drafting grid,       */
+  /*   speckle grain, vignette. Live layers: drifting ember bloom         */
+  /*   sprites, rotating orbital rings/arcs, twinkling particles, a slow  */
+  /*   diagonal light sweep, and a pointer-reactive ember glow (fine      */
+  /*   pointers only). DPR is capped at 1.75, offscreen layers are cached,*/
+  /*   rAF stops when the tab is hidden, and prefers-reduced-motion draws */
+  /*   one composed static frame with no loop.                            */
   /* ------------------------------------------------------------------ */
-  const CanvasBG = (() => {
+  const EmberField = (() => {
     const canvas = $('#bg-canvas');
-    const noop = { init() {}, setTheme() {}, setReduced() {}, debug: () => ({ reduced: mqReduce.matches, running: false }) };
+    const noop = {
+      init() {},
+      setTheme() {},
+      setReduced() {},
+      debug: () => ({ reduced: mqReduce.matches, running: false, frames: 0, themeMix: 0, targetMix: 0, clock: 0, size: [0, 0], dpr: 1, particles: 0, pointer: false, pointerPresence: 0 }),
+      sample: () => 0,
+    };
     if (!canvas) return noop;
     const ctx = canvas.getContext('2d');
     if (!ctx) return noop;
 
-    const PALETTES = {
-      light: { grid: [13, 14, 17], track: [13, 14, 17], vignette: [13, 14, 17], vignetteAlpha: 0.075, dotAlpha: 0.2, crossAlpha: 0.32 },
-      dark: { grid: [242, 240, 235], track: [242, 240, 235], vignette: [0, 0, 0], vignetteAlpha: 0.52, dotAlpha: 0.16, crossAlpha: 0.28 },
-    };
+    const TAU = Math.PI * 2;
     const ACCENT = [255, 74, 28];
-    const ORBIT_SPEED = 0.1; // rad/s → one revolution ≈ 63 s
-    const MIX_DURATION = 0.22; // seconds, matches CSS theme fade
-    const STATIC_ANGLE = -0.35; // frozen orbit angle when reduced motion is on
+    const DPR_CAP = 1.75;
+    const MIX_DURATION = 0.24; // seconds — matches the CSS theme cross-fade
+    const REDUCED_TIME = 18; // frozen composition used for reduced motion
+    const PARTICLE_COUNT = 58;
 
-    const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+    /* Theme-aware palette. Light = warm peach washes on paper; dark = additive embers on ink. */
+    const PALETTES = {
+      light: {
+        grid: [13, 14, 17],
+        cross: [13, 14, 17],
+        grain: [13, 14, 17],
+        vignette: [13, 14, 17],
+        vignetteAlpha: 0.085,
+        lineAlpha: 0.055,
+        crossAlpha: 0.26,
+        grainAlpha: 0.05,
+        track: [13, 14, 17],
+        dust: [13, 14, 17],
+        accent: ACCENT,
+        sweep: [[255, 255, 255], [255, 214, 178]],
+        sweepAlpha: 0.34,
+        bloomComposite: 'source-over',
+        blooms: [
+          { color: [255, 142, 86], alpha: 0.17, x: 0.12, y: 0.2, dx: 0.06, dy: 0.05, r: 0.46, sx: 0.05, sy: 0.041, ph: 0.0 },
+          { color: [255, 190, 120], alpha: 0.2, x: 0.88, y: 0.24, dx: 0.05, dy: 0.06, r: 0.44, sx: 0.043, sy: 0.057, ph: 1.7 },
+          { color: [255, 118, 72], alpha: 0.12, x: 0.74, y: 0.82, dx: 0.07, dy: 0.04, r: 0.52, sx: 0.037, sy: 0.052, ph: 3.1 },
+          { color: [255, 206, 150], alpha: 0.17, x: 0.2, y: 0.78, dx: 0.05, dy: 0.05, r: 0.4, sx: 0.048, sy: 0.039, ph: 4.4 },
+          { color: [255, 255, 255], alpha: 0.45, x: 0.5, y: 0.4, dx: 0.04, dy: 0.04, r: 0.38, sx: 0.033, sy: 0.047, ph: 2.2 },
+        ],
+      },
+      dark: {
+        grid: [242, 240, 235],
+        cross: [242, 240, 235],
+        grain: [242, 240, 235],
+        vignette: [0, 0, 0],
+        vignetteAlpha: 0.56,
+        lineAlpha: 0.05,
+        crossAlpha: 0.22,
+        grainAlpha: 0.05,
+        track: [242, 240, 235],
+        dust: [242, 240, 235],
+        accent: ACCENT,
+        sweep: [[255, 176, 108], [255, 214, 170]],
+        sweepAlpha: 0.12,
+        bloomComposite: 'lighter',
+        blooms: [
+          { color: [255, 74, 28], alpha: 0.2, x: 0.12, y: 0.2, dx: 0.06, dy: 0.05, r: 0.46, sx: 0.05, sy: 0.041, ph: 0.0 },
+          { color: [255, 120, 40], alpha: 0.16, x: 0.88, y: 0.24, dx: 0.05, dy: 0.06, r: 0.44, sx: 0.043, sy: 0.057, ph: 1.7 },
+          { color: [255, 92, 30], alpha: 0.17, x: 0.74, y: 0.82, dx: 0.07, dy: 0.04, r: 0.52, sx: 0.037, sy: 0.052, ph: 3.1 },
+          { color: [255, 160, 70], alpha: 0.11, x: 0.2, y: 0.78, dx: 0.05, dy: 0.05, r: 0.42, sx: 0.048, sy: 0.039, ph: 4.4 },
+          { color: [214, 48, 16], alpha: 0.16, x: 0.52, y: 0.08, dx: 0.05, dy: 0.04, r: 0.4, sx: 0.033, sy: 0.047, ph: 2.2 },
+        ],
+      },
+    };
+
     const lerp = (a, b, t) => a + (b - a) * t;
     const mix = (a, b, t) => [Math.round(lerp(a[0], b[0], t)), Math.round(lerp(a[1], b[1], t)), Math.round(lerp(a[2], b[2], t))];
+    const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+    function mulberry32(seed) {
+      let s = seed >>> 0;
+      return () => {
+        s = (s + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(s ^ (s >>> 15), s | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
 
     let W = 0;
     let H = 0;
     let DPR = 1;
     let layers = { light: null, dark: null };
+    let sprites = { light: [], dark: [] };
+    let pointerSprites = { light: null, dark: null };
+    let particles = [];
     let reduced = mqReduce.matches;
     let themeMix = root.dataset.theme === 'dark' ? 1 : 0;
     let targetMix = themeMix;
-    let rafId = 0;
     let running = false;
+    let rafId = 0;
     let lastTs = 0;
-    let clock = 0; // accumulated seconds for the orbit
+    let clock = 0;
+    let frames = 0;
+
+    const pointer = { enabled: false, x: 0, y: 0, tx: 0, ty: 0, presence: 0, targetPresence: 0, lastMove: 0 };
+
+    /* ---------- Offscreen caches ---------- */
+
+    function makeBloomSprite(color, seed) {
+      const S = 192;
+      const c = document.createElement('canvas');
+      c.width = c.height = S;
+      const g = c.getContext('2d');
+      if (!g) return c;
+      const half = S / 2;
+      const grad = g.createRadialGradient(half, half, 0, half, half, half);
+      grad.addColorStop(0, rgba(color, 1));
+      grad.addColorStop(0.26, rgba(color, 0.6));
+      grad.addColorStop(0.56, rgba(color, 0.2));
+      grad.addColorStop(0.82, rgba(color, 0.04));
+      grad.addColorStop(1, rgba(color, 0));
+      g.fillStyle = grad;
+      g.fillRect(0, 0, S, S);
+      /* tiny alpha dither hides 8-bit banding when the sprite is scaled up */
+      try {
+        const img = g.getImageData(0, 0, S, S);
+        const d = img.data;
+        const rnd = mulberry32(seed);
+        for (let i = 3; i < d.length; i += 4) {
+          if (d[i] === 0) continue;
+          d[i] = Math.max(0, Math.min(255, d[i] + Math.round((rnd() - 0.5) * 5)));
+        }
+        g.putImageData(img, 0, 0);
+      } catch {
+        /* getImageData can fail on exotic canvases; the plain gradient is fine */
+      }
+      return c;
+    }
+
+    function buildSprites() {
+      ['light', 'dark'].forEach((theme) => {
+        const pal = PALETTES[theme];
+        sprites[theme] = pal.blooms.map((b, i) => makeBloomSprite(b.color, (0x9e3779b1 ^ Math.imul(i + 1, 7919) ^ (theme === 'dark' ? 0x55aa : 0x1234)) >>> 0));
+        pointerSprites[theme] = makeBloomSprite(pal.accent, theme === 'dark' ? 0xabc123 : 0xdef456);
+      });
+    }
+
+    function buildParticles() {
+      const rnd = mulberry32(0x5eedc0de);
+      particles = Array.from({ length: PARTICLE_COUNT }, () => {
+        const accent = rnd() < 0.38;
+        return {
+          u: rnd(),
+          v: rnd(),
+          du: (rnd() - 0.5) * 0.011,
+          dv: -(0.0035 + rnd() * 0.011),
+          r: accent ? 1.05 + rnd() * 1.5 : 0.65 + rnd() * 1.15,
+          base: accent ? 0.5 + rnd() * 0.42 : 0.26 + rnd() * 0.3,
+          tw: 0.32 + rnd() * 1.25,
+          ph: rnd() * TAU,
+          accent,
+        };
+      });
+    }
 
     function measure() {
       const rect = canvas.getBoundingClientRect();
       W = Math.max(1, Math.round(rect.width || window.innerWidth));
       H = Math.max(1, Math.round(rect.height || window.innerHeight));
-      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      DPR = Math.min(window.devicePixelRatio || 1, DPR_CAP);
       const pw = Math.round(W * DPR);
       const ph = Math.round(H * DPR);
       if (canvas.width !== pw || canvas.height !== ph) {
@@ -92,45 +228,87 @@
       g.setTransform(DPR, 0, 0, DPR, 0, 0);
       const pal = PALETTES[theme];
 
-      /* drafting dot-grid with registration crosses, calmer toward the content */
-      const gap = W < 640 ? 22 : 26;
+      const gap = W < 640 ? 22 : 28;
       const cols = Math.ceil(W / gap) + 1;
       const rows = Math.ceil(H / gap) + 1;
       const offX = (W - (cols - 1) * gap) / 2;
       const offY = (H - (rows - 1) * gap) / 2;
-      const cx = W * 0.5;
-      const cy = H * 0.44;
-      const maxDim = Math.max(W, H);
 
-      g.lineWidth = 0.8;
+      /* fine drafting grid */
+      g.lineWidth = 0.75;
+      g.strokeStyle = rgba(pal.grid, pal.lineAlpha);
+      g.beginPath();
+      for (let i = 0; i < cols; i++) {
+        const x = Math.round(offX + i * gap) + 0.5;
+        g.moveTo(x, 0);
+        g.lineTo(x, H);
+      }
       for (let j = 0; j < rows; j++) {
-        const y = offY + j * gap;
-        for (let i = 0; i < cols; i++) {
-          const x = offX + i * gap;
-          const dist = Math.hypot(x - cx, y - cy) / maxDim;
-          const fade = 0.3 + 0.7 * Math.min(1, Math.max(0, (dist - 0.1) / 0.48));
-          if (i % 4 === 0 && j % 4 === 0) {
-            g.strokeStyle = rgba(pal.grid, pal.crossAlpha * fade);
-            g.beginPath();
-            g.moveTo(x - 3.5, y);
-            g.lineTo(x + 3.5, y);
-            g.moveTo(x, y - 3.5);
-            g.lineTo(x, y + 3.5);
-            g.stroke();
-          } else {
-            g.fillStyle = rgba(pal.grid, pal.dotAlpha * fade);
-            g.beginPath();
-            g.arc(x, y, 0.95, 0, Math.PI * 2);
-            g.fill();
-          }
+        const y = Math.round(offY + j * gap) + 0.5;
+        g.moveTo(0, y);
+        g.lineTo(W, y);
+      }
+      g.stroke();
+
+      /* major rules every 4 cells */
+      g.strokeStyle = rgba(pal.grid, pal.lineAlpha * 1.85);
+      g.beginPath();
+      for (let i = 0; i < cols; i += 4) {
+        const x = Math.round(offX + i * gap) + 0.5;
+        g.moveTo(x, 0);
+        g.lineTo(x, H);
+      }
+      for (let j = 0; j < rows; j += 4) {
+        const y = Math.round(offY + j * gap) + 0.5;
+        g.moveTo(0, y);
+        g.lineTo(W, y);
+      }
+      g.stroke();
+
+      /* registration crosses on major intersections */
+      g.strokeStyle = rgba(pal.cross, pal.crossAlpha);
+      g.lineWidth = 0.9;
+      g.beginPath();
+      for (let i = 0; i < cols; i += 4) {
+        const x = offX + i * gap;
+        for (let j = 0; j < rows; j += 4) {
+          const y = offY + j * gap;
+          g.moveTo(x - 4, y);
+          g.lineTo(x + 4, y);
+          g.moveTo(x, y - 4);
+          g.lineTo(x, y + 4);
         }
       }
+      g.stroke();
+
+      /* speckle grain */
+      const rnd = mulberry32(theme === 'dark' ? 0x1a2b3c4d : 0x4d5e6f70);
+      const specks = Math.round((W * H) / 5200);
+      g.fillStyle = rgba(pal.grain, pal.grainAlpha);
+      for (let k = 0; k < specks; k++) {
+        const x = rnd() * W;
+        const y = rnd() * H;
+        const s = rnd() < 0.82 ? 1 : 1.6;
+        g.globalAlpha = 0.35 + rnd() * 0.65;
+        g.fillRect(x, y, s, s);
+      }
+      g.globalAlpha = 1;
+
+      /* radial mask: calmer toward the content column, stronger toward the gutters */
+      g.globalCompositeOperation = 'destination-in';
+      const maxDim = Math.max(W, H);
+      const mask = g.createRadialGradient(W * 0.5, H * 0.42, Math.min(W, H) * 0.12, W * 0.5, H * 0.42, maxDim * 0.72);
+      mask.addColorStop(0, 'rgba(0,0,0,0.36)');
+      mask.addColorStop(0.55, 'rgba(0,0,0,0.8)');
+      mask.addColorStop(1, 'rgba(0,0,0,1)');
+      g.fillStyle = mask;
+      g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = 'source-over';
 
       /* vignette */
-      const rOuter = Math.hypot(W, H) * 0.62;
-      const vg = g.createRadialGradient(W * 0.5, H * 0.42, Math.min(W, H) * 0.24, W * 0.5, H * 0.46, rOuter);
+      const vg = g.createRadialGradient(W * 0.5, H * 0.44, Math.min(W, H) * 0.26, W * 0.5, H * 0.48, Math.hypot(W, H) * 0.62);
       vg.addColorStop(0, rgba(pal.vignette, 0));
-      vg.addColorStop(0.6, rgba(pal.vignette, pal.vignetteAlpha * 0.38));
+      vg.addColorStop(0.62, rgba(pal.vignette, pal.vignetteAlpha * 0.38));
       vg.addColorStop(1, rgba(pal.vignette, pal.vignetteAlpha));
       g.fillStyle = vg;
       g.fillRect(0, 0, W, H);
@@ -142,107 +320,268 @@
       layers.dark = buildStaticLayer('dark');
     }
 
-    function orbitGeometry() {
-      /* On phones there are no gutters, so push the orbit wider than the content
-         column: only its arcs and the dot briefly cross the edges of the canvas. */
-      if (W < 700) {
-        const rx = Math.max(W * 0.56, 190);
-        return { cx: W * 0.5, cy: H * 0.33, rx, ry: rx * 0.98, rot: -0.3, accentAlpha: 0.36 };
-      }
-      const rx = Math.min(W * 0.44, H * 0.52, 620);
-      return { cx: W * 0.5, cy: H * 0.35, rx, ry: rx * 0.92, rot: -0.2, accentAlpha: 0.52 };
+    /* ---------- Live layers ---------- */
+
+    function drawBlooms(t, mixT) {
+      const maxDim = Math.max(W, H);
+      ['light', 'dark'].forEach((theme) => {
+        const weight = theme === 'light' ? 1 - mixT : mixT;
+        if (weight <= 0.004) return;
+        const pal = PALETTES[theme];
+        const set = sprites[theme];
+        if (!set || !set.length) return;
+        ctx.globalCompositeOperation = pal.bloomComposite;
+        for (let i = 0; i < pal.blooms.length; i++) {
+          const b = pal.blooms[i];
+          const sprite = set[i];
+          if (!sprite) continue;
+          const a = b.alpha * weight;
+          if (a <= 0.003) continue;
+          const x = (b.x + Math.sin(t * b.sx + b.ph) * b.dx) * W;
+          const y = (b.y + Math.cos(t * b.sy + b.ph * 1.37) * b.dy) * H;
+          const r = b.r * maxDim * (1 + 0.06 * Math.sin(t * b.sx * 0.7 + b.ph));
+          ctx.globalAlpha = Math.min(1, a);
+          ctx.drawImage(sprite, x - r, y - r, r * 2, r * 2);
+        }
+      });
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
     }
 
-    function pointOnOrbit(o, angle) {
-      const ca = Math.cos(angle);
-      const sa = Math.sin(angle);
+    function ellipsePoint(o, ang) {
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      const cr = Math.cos(o.rot);
+      const sr = Math.sin(o.rot);
       return {
-        x: o.cx + o.rx * ca * Math.cos(o.rot) - o.ry * sa * Math.sin(o.rot),
-        y: o.cy + o.rx * ca * Math.sin(o.rot) + o.ry * sa * Math.cos(o.rot),
+        x: o.cx + o.rx * ca * cr - o.ry * sa * sr,
+        y: o.cy + o.rx * ca * sr + o.ry * sa * cr,
       };
     }
 
-    function drawOrbit(mixT) {
-      const track = mix(PALETTES.light.track, PALETTES.dark.track, mixT);
-      const ink = mix(PALETTES.light.grid, PALETTES.dark.grid, mixT);
-      const o = orbitGeometry();
-
-      /* orbit track + inner dashed ring */
-      const narrow = W < 700;
+    function strokeArc(o, start, end, color, alpha, width, dash) {
+      ctx.save();
       ctx.beginPath();
-      ctx.ellipse(o.cx, o.cy, o.rx, o.ry, o.rot, 0, Math.PI * 2);
-      ctx.strokeStyle = rgba(track, narrow ? 0.085 : 0.11);
-      ctx.lineWidth = 1;
-      ctx.setLineDash([]);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.ellipse(o.cx, o.cy, o.rx * 0.72, o.ry * 0.72, o.rot, 0, Math.PI * 2);
-      ctx.setLineDash([2, 8]);
-      ctx.strokeStyle = rgba(track, narrow ? 0.1 : 0.14);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      /* vermilion arc + drifting dot */
-      const head = STATIC_ANGLE + (reduced ? 0 : clock * ORBIT_SPEED);
-      const span = 1.16;
-      ctx.beginPath();
-      ctx.ellipse(o.cx, o.cy, o.rx, o.ry, o.rot, head - span, head);
-      ctx.strokeStyle = rgba(ACCENT, o.accentAlpha);
-      ctx.lineWidth = 1.5;
+      ctx.ellipse(o.cx, o.cy, o.rx, o.ry, o.rot, start, end);
+      ctx.strokeStyle = rgba(color, alpha);
+      ctx.lineWidth = width;
       ctx.lineCap = 'round';
+      if (dash) ctx.setLineDash(dash);
       ctx.stroke();
+      ctx.restore();
+    }
 
-      const p = pointOnOrbit(o, head);
-      const halo = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 26);
-      halo.addColorStop(0, rgba(ACCENT, narrow ? 0.2 : 0.34));
-      halo.addColorStop(0.4, rgba(ACCENT, 0.1));
-      halo.addColorStop(1, rgba(ACCENT, 0));
-      ctx.fillStyle = halo;
+    function dotWithHalo(p, radius, color, haloAlpha) {
+      const hr = radius * 7.5;
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, hr);
+      g.addColorStop(0, rgba(color, haloAlpha));
+      g.addColorStop(0.45, rgba(color, haloAlpha * 0.32));
+      g.addColorStop(1, rgba(color, 0));
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 26, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, hr, 0, TAU);
       ctx.fill();
-
-      ctx.fillStyle = rgba(ACCENT, 0.95);
+      ctx.fillStyle = rgba(color, 0.96);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 3.4, 0, Math.PI * 2);
-      ctx.fill();
-
-      /* companion ink dot on the opposite side */
-      const q = pointOnOrbit(o, head + Math.PI * 0.88);
-      ctx.fillStyle = rgba(ink, 0.5);
-      ctx.beginPath();
-      ctx.arc(q.x, q.y, 2.2, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, radius, 0, TAU);
       ctx.fill();
     }
 
+    function drawRings(t, mixT) {
+      const narrow = W < 700;
+      const track = mix(PALETTES.light.track, PALETTES.dark.track, mixT);
+      const accent = mix(PALETTES.light.accent, PALETTES.dark.accent, mixT);
+      const focusX = W * 0.5;
+      const focusY = narrow ? H * 0.3 : H * 0.34;
+      const R = narrow ? Math.max(W * 0.6, 200) : Math.min(W * 0.42, H * 0.52, 600);
+
+      ctx.save();
+
+      /* Ring A — primary ember orbit with trailing arc + glowing dot */
+      const A = { cx: focusX, cy: focusY, rx: R, ry: R * (narrow ? 0.98 : 0.9), rot: narrow ? -0.3 : -0.2 };
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(A.cx, A.cy, A.rx, A.ry, A.rot, 0, TAU);
+      ctx.strokeStyle = rgba(track, narrow ? 0.1 : 0.12);
+      ctx.stroke();
+      const headA = (narrow ? 0.15 : -0.35) + t * 0.1;
+      strokeArc(A, headA - 1.2, headA, accent, narrow ? 0.4 : 0.56, 1.6);
+      dotWithHalo(ellipsePoint(A, headA), 3.2, accent, narrow ? 0.26 : 0.4);
+      const compA = ellipsePoint(A, headA + Math.PI * 0.86);
+      ctx.fillStyle = rgba(track, 0.5);
+      ctx.beginPath();
+      ctx.arc(compA.x, compA.y, 2.2, 0, TAU);
+      ctx.fill();
+
+      /* Ring B — dashed inner orbit drifting the other way */
+      const B = { cx: focusX, cy: focusY, rx: R * 0.7, ry: R * (narrow ? 0.98 : 0.9) * 0.7, rot: A.rot };
+      ctx.beginPath();
+      ctx.ellipse(B.cx, B.cy, B.rx, B.ry, B.rot, 0, TAU);
+      ctx.setLineDash([2, 9]);
+      ctx.lineDashOffset = -t * 5;
+      ctx.strokeStyle = rgba(track, 0.17);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const headB = 2.3 - t * 0.06;
+      strokeArc(B, headB - 0.55, headB, accent, 0.36, 2, [1.5, 6]);
+      const dotB = ellipsePoint(B, headB);
+      ctx.fillStyle = rgba(accent, 0.86);
+      ctx.beginPath();
+      ctx.arc(dotB.x, dotB.y, 2.1, 0, TAU);
+      ctx.fill();
+
+      /* Ring C — wide tilted horizon ellipse with a slow tick arc */
+      const C = { cx: focusX, cy: focusY + (narrow ? 10 : 6), rx: R * (narrow ? 1.35 : 1.42), ry: R * (narrow ? 0.55 : 0.46), rot: narrow ? -0.26 : -0.3 };
+      ctx.beginPath();
+      ctx.ellipse(C.cx, C.cy, C.rx, C.ry, C.rot, 0, TAU);
+      ctx.strokeStyle = rgba(track, 0.085);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      const headC = 1.05 + t * 0.036;
+      strokeArc(C, headC - 0.8, headC, accent, 0.3, 1.25);
+      dotWithHalo(ellipsePoint(C, headC), 2.2, accent, 0.2);
+
+      ctx.restore();
+    }
+
+    function drawParticles(t, mixT) {
+      const dust = mix(PALETTES.light.dust, PALETTES.dark.dust, mixT);
+      const accent = mix(PALETTES.light.accent, PALETTES.dark.accent, mixT);
+      const dustFade = mixT > 0.5 ? 0.72 : 0.55;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        let u = (p.u + t * p.du) % 1;
+        if (u < 0) u += 1;
+        let v = (p.v + t * p.dv) % 1;
+        if (v < 0) v += 1;
+        const x = u * W;
+        const y = v * H;
+        const tw = 0.5 + 0.5 * Math.sin(t * p.tw + p.ph);
+        const a = p.base * (0.14 + 0.86 * tw * tw);
+        if (a < 0.02) continue;
+        if (p.accent) {
+          if (p.r > 1.45) {
+            ctx.fillStyle = rgba(accent, a * 0.16);
+            ctx.beginPath();
+            ctx.arc(x, y, p.r * 4.6, 0, TAU);
+            ctx.fill();
+          }
+          ctx.fillStyle = rgba(accent, a);
+        } else {
+          ctx.fillStyle = rgba(dust, a * dustFade);
+        }
+        ctx.beginPath();
+        ctx.arc(x, y, p.r, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    function drawSweep(t, mixT) {
+      const period = 14;
+      const u = ((((t + 3.5) % period) + period) % period) / period;
+      const env = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+      if (env < 0.02) return;
+      const a = mix(PALETTES.light.sweep[0], PALETTES.dark.sweep[0], mixT);
+      const b = mix(PALETTES.light.sweep[1], PALETTES.dark.sweep[1], mixT);
+      const alpha = lerp(PALETTES.light.sweepAlpha, PALETTES.dark.sweepAlpha, mixT) * env;
+      if (alpha < 0.008) return;
+      const diag = Math.hypot(W, H);
+      const half = diag * 0.16;
+      const pos = (u * 2 - 1) * diag * 1.05;
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.5);
+      ctx.rotate(-0.42);
+      ctx.globalCompositeOperation = 'screen';
+      const g = ctx.createLinearGradient(pos - half, 0, pos + half, 0);
+      g.addColorStop(0, rgba(a, 0));
+      g.addColorStop(0.45, rgba(a, alpha * 0.85));
+      g.addColorStop(0.56, rgba(b, alpha));
+      g.addColorStop(1, rgba(a, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(pos - half, -diag, half * 2, diag * 2);
+      ctx.restore();
+    }
+
+    function drawPointerGlow(mixT) {
+      if (!pointer.enabled || reduced || pointer.presence < 0.01) return;
+      const radius = Math.min(W, H) * 0.36 + 140;
+      const wLight = 1 - mixT;
+      const wDark = mixT;
+      if (wLight > 0.01 && pointerSprites.light) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = Math.min(1, 0.2 * pointer.presence * wLight);
+        ctx.drawImage(pointerSprites.light, pointer.x - radius, pointer.y - radius, radius * 2, radius * 2);
+      }
+      if (wDark > 0.01 && pointerSprites.dark) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(1, 0.3 * pointer.presence * wDark);
+        ctx.drawImage(pointerSprites.dark, pointer.x - radius, pointer.y - radius, radius * 2, radius * 2);
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    /* ---------- Frame pipeline ---------- */
+
     function render() {
+      const t = reduced ? REDUCED_TIME : clock;
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, W, H);
       if (layers.light && layers.dark) {
-        if (themeMix < 1) {
+        if (themeMix < 0.999) {
           ctx.globalAlpha = 1 - themeMix;
           ctx.drawImage(layers.light, 0, 0, W, H);
         }
-        if (themeMix > 0) {
-          ctx.globalAlpha = themeMix;
+        if (themeMix > 0.001) {
+          ctx.globalAlpha = themeMix < 0.999 ? themeMix : 1;
           ctx.drawImage(layers.dark, 0, 0, W, H);
         }
         ctx.globalAlpha = 1;
       }
-      drawOrbit(themeMix);
+      drawBlooms(t, themeMix);
+      drawRings(t, themeMix);
+      drawParticles(t, themeMix);
+      drawSweep(t, themeMix);
+      drawPointerGlow(themeMix);
+    }
+
+    function onPointerMove(e) {
+      if (e.pointerType === 'touch') return;
+      pointer.tx = e.clientX;
+      pointer.ty = e.clientY;
+      if (pointer.lastMove === 0) {
+        pointer.x = pointer.tx;
+        pointer.y = pointer.ty;
+      }
+      pointer.lastMove = performance.now();
+      pointer.targetPresence = 1;
+    }
+
+    function updatePointer(dt, ts) {
+      if (!pointer.enabled || reduced) return;
+      const k = 1 - Math.exp(-dt * 5.2);
+      pointer.x += (pointer.tx - pointer.x) * k;
+      pointer.y += (pointer.ty - pointer.y) * k;
+      if (pointer.lastMove && ts - pointer.lastMove > 2400) pointer.targetPresence = 0;
+      pointer.presence += (pointer.targetPresence - pointer.presence) * (1 - Math.exp(-dt * 4));
+      if (pointer.presence < 0.002) pointer.presence = 0;
     }
 
     function frame(ts) {
       rafId = 0;
       if (!running) return;
-      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
+      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
       lastTs = ts;
       clock += dt;
+      frames++;
       if (themeMix !== targetMix) {
         const step = dt / MIX_DURATION;
         themeMix = themeMix < targetMix ? Math.min(targetMix, themeMix + step) : Math.max(targetMix, themeMix - step);
       }
+      updatePointer(dt, ts);
       render();
       rafId = requestAnimationFrame(frame);
     }
@@ -266,9 +605,9 @@
       if (reduced) {
         themeMix = targetMix;
         render();
-        return;
+      } else if (!running) {
+        start();
       }
-      if (!running) start();
     }
 
     function setReduced(value) {
@@ -276,17 +615,48 @@
       if (reduced) {
         stop();
         themeMix = targetMix;
+        pointer.presence = 0;
+        pointer.targetPresence = 0;
         render();
-      } else {
+      } else if (!running) {
         start();
+      }
+    }
+
+    function sample() {
+      if (!W || !H) return 0;
+      try {
+        const s = document.createElement('canvas');
+        s.width = 48;
+        s.height = 32;
+        const g = s.getContext('2d', { willReadFrequently: true });
+        g.drawImage(canvas, 0, 0, 48, 32);
+        const d = g.getImageData(0, 0, 48, 32).data;
+        let h1 = 2166136261;
+        for (let i = 0; i < d.length; i += 4) {
+          h1 ^= d[i] + d[i + 1] * 3 + d[i + 2] * 7 + d[i + 3] * 11;
+          h1 = Math.imul(h1, 16777619);
+        }
+        return h1 >>> 0;
+      } catch {
+        return 0;
       }
     }
 
     function init() {
       measure();
       rebuildLayers();
+      buildSprites();
+      buildParticles();
       reduced = mqReduce.matches;
       themeMix = targetMix = root.dataset.theme === 'dark' ? 1 : 0;
+      pointer.enabled = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      if (pointer.enabled) {
+        window.addEventListener('pointermove', onPointerMove, { passive: true });
+        document.documentElement.addEventListener('pointerleave', () => {
+          pointer.targetPresence = 0;
+        });
+      }
       render();
       if (!reduced) start();
 
@@ -304,13 +674,9 @@
       window.addEventListener('orientationchange', onResize, { passive: true });
 
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-          stop();
-        } else if (reduced) {
-          render();
-        } else {
-          start();
-        }
+        if (document.hidden) stop();
+        else if (reduced) render();
+        else start();
       });
     }
 
@@ -318,7 +684,20 @@
       init,
       setTheme,
       setReduced,
-      debug: () => ({ reduced, running, themeMix, targetMix, clock: +clock.toFixed(3), size: [W, H], dpr: DPR }),
+      debug: () => ({
+        reduced,
+        running,
+        frames,
+        themeMix: +themeMix.toFixed(3),
+        targetMix,
+        clock: +clock.toFixed(2),
+        size: [W, H],
+        dpr: DPR,
+        particles: particles.length,
+        pointer: pointer.enabled,
+        pointerPresence: +pointer.presence.toFixed(2),
+      }),
+      sample,
     };
   })();
 
@@ -329,7 +708,7 @@
   let effective = root.dataset.theme === 'dark' ? 'dark' : 'light';
 
   function onEffectiveThemeChange(theme) {
-    CanvasBG.setTheme(theme);
+    EmberField.setTheme(theme);
     applyPictures(theme);
   }
 
@@ -394,7 +773,7 @@
   if (mqDark.addEventListener) mqDark.addEventListener('change', onSystemThemeChange);
   else if (mqDark.addListener) mqDark.addListener(onSystemThemeChange);
 
-  const onReduceChange = () => CanvasBG.setReduced(mqReduce.matches);
+  const onReduceChange = () => EmberField.setReduced(mqReduce.matches);
   if (mqReduce.addEventListener) mqReduce.addEventListener('change', onReduceChange);
   else if (mqReduce.addListener) mqReduce.addListener(onReduceChange);
 
@@ -999,9 +1378,30 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Topbar scroll-progress hairline (rAF-throttled, no library)         */
+  /* ------------------------------------------------------------------ */
+  const progressEl = $('#scroll-progress');
+  if (progressEl) {
+    let pRaf = 0;
+    const updateProgress = () => {
+      pRaf = 0;
+      const doc = document.documentElement;
+      const max = Math.max(1, doc.scrollHeight - window.innerHeight);
+      const p = Math.min(1, Math.max(0, window.scrollY / max));
+      progressEl.style.setProperty('--progress', p.toFixed(4));
+    };
+    const onScroll = () => {
+      if (!pRaf) pRaf = requestAnimationFrame(updateProgress);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    updateProgress();
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Boot                                                                */
   /* ------------------------------------------------------------------ */
-  CanvasBG.init();
+  EmberField.init();
   syncTheme();
   if (readmeEl) {
     let bootFresh = false;
@@ -1025,7 +1425,7 @@
       return state;
     },
     get bg() {
-      return CanvasBG.debug();
+      return EmberField.debug();
     },
     get pictures() {
       return state.pictures.map((p) => ({
@@ -1044,6 +1444,7 @@
         fallbackName: p.img._fallbackEl ? $('.asset-fallback__name', p.img._fallbackEl)?.textContent : null,
       }));
     },
+    sampleBg: () => EmberField.sample(),
     refresh: () => loadReadme({ fresh: true, reason: 'debug' }),
   };
 })();

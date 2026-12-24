@@ -32,7 +32,7 @@
 <body>
   <a class="skip-link" href="#readme-card">Skip to README</a>
 
-  <!-- Canvas layer: drafting grid, drifting orbit, vignette. aria-hidden + fixed behind content. -->
+  <!-- Ember Field canvas: drafting grid, ember blooms, orbital rings, particles, light sweep, vignette. -->
   <canvas id="bg-canvas" class="bg-canvas" aria-hidden="true"></canvas>
 
   <!-- Editorial margin marks (only visible when the viewport is wide enough to leave gutters) -->
@@ -52,6 +52,10 @@
       </div>
 
       <div class="topbar__tools">
+        <span class="sys-chip" title="Every visual on this profile is hand-built vector SVG — no raster screenshots">
+          <span class="sys-chip__dot" aria-hidden="true"></span>All-vector · SVG
+        </span>
+
         <span class="edit-note" id="edit-note" title="README.md is rendered live through GitHub's markdown API">
           <span class="edit-note__dot" aria-hidden="true"></span>
           <span class="edit-note__text">edited README.md</span>
@@ -71,6 +75,7 @@
           <button class="segmented__btn" type="button" role="radio" aria-checked="false" tabindex="-1" data-value="dark">Dark</button>
         </div>
       </div>
+      <span class="topbar__progress" id="scroll-progress" aria-hidden="true"></span>
     </div>
   </header>
 
@@ -92,7 +97,7 @@
 
         <div class="profile__id">
           <p class="eyebrow"><span class="eyebrow__sq" aria-hidden="true"></span>FIG. 01 — GITHUB PROFILE</p>
-          <h1 class="profile__name">Seng Porkeat</h1>
+          <h1 class="profile__name">Seng Porkeat<span class="profile__dot" aria-hidden="true"></span></h1>
           <p class="profile__sub">
             <span class="profile__handle">PorKeat</span>
             <span class="dot-sep" aria-hidden="true">·</span>
@@ -123,6 +128,7 @@
             </span>
             <span class="follow-btn__label">Follow</span>
           </button>
+          <p class="avail"><span class="avail__pulse" aria-hidden="true"></span>Open to new opportunities</p>
         </div>
       </div>
 
@@ -138,22 +144,25 @@
 
     <!-- README.md as GitHub renders it -->
     <section class="readme-shell col" id="readme-card" aria-label="README.md preview">
-      <article class="readme-card">
-        <div class="readme-card__bar">
-          <span class="file-tab">
-            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 1.8h5.2L12.8 5.4v8.8H4z"/><path d="M9.2 1.8v3.6h3.6"/>
-            </svg>
-            README.md
-          </span>
-          <span class="readme-card__meta" id="render-meta">rendering via GitHub…</span>
-        </div>
-        <div class="readme-body">
-          <div class="markdown-body" id="readme" aria-live="polite" aria-busy="true">
-            <!-- Skeleton is injected by preview.js so the static markup stays clean -->
+      <div class="card-stage">
+        <div class="card-reg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <article class="readme-card">
+          <div class="readme-card__bar">
+            <span class="file-tab">
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 1.8h5.2L12.8 5.4v8.8H4z"/><path d="M9.2 1.8v3.6h3.6"/>
+              </svg>
+              README.md
+            </span>
+            <span class="readme-card__meta" id="render-meta">rendering via GitHub…</span>
           </div>
-        </div>
-      </article>
+          <div class="readme-body">
+            <div class="markdown-body" id="readme" aria-live="polite" aria-busy="true">
+              <!-- Skeleton is injected by preview.js so the static markup stays clean -->
+            </div>
+          </div>
+        </article>
+      </div>
 
       <footer class="foot">
         <span class="foot__item">SENG PORKEAT — PROFILE PREVIEW</span>

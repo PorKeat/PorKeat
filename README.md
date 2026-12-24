@@ -1,10 +1,12 @@
 <!--
-  Signal / Paper — every visual on this profile is hand-built vector SVG + HTML.
-  No raster screenshots, no third-party badge or stats services.
+  Signal / Paper — Ember Field. Every visual on this profile is hand-built
+  vector SVG + HTML: no raster screenshots, no third-party badge or stats services.
 
   Regenerate the artwork (plain Node, all glyphs outlined as paths):
-    node tools/gen-hero.mjs    → assets/hero-*.svg, assets/footer-*.svg
-    node tools/gen-cards.mjs   → assets/terminal-*, work-*, stack-*, signal-*.svg, assets/chips/*.svg
+    node tools/gen-hero.mjs    → assets/hero-*, footer-*, chapter-*.svg
+    node tools/gen-cards.mjs   → assets/terminal-*, work-*, stack-*, signal-*, facts-*.svg, assets/chips/*.svg
+  Shared engines: tools/lib/svg-fx.mjs (ambient "Ember Field" backdrops, CSS motion)
+  and tools/lib/svg-text.mjs (text → vector paths).
 
   The 3D contribution graph in profile-3d-contrib/ is rebuilt daily by
   .github/workflows/profile-3d.yml (theme-signal.json + tools/retheme-3d.mjs).
@@ -25,25 +27,29 @@
   <a href="https://www.linkedin.com/in/por-keat-06202134b"><img src="assets/chips/linkedin.svg" alt="LinkedIn — Seng Porkeat"></a>
 </div>
 
-## 01 / Profile
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/chapter-profile-dark.svg">
+  <img src="assets/chapter-profile-light.svg" alt="01 / Profile" width="100%">
+</picture>
 
 I like the unglamorous parts of software: the pipeline that has to pass, the cluster that has to stay up, the secret that must never leak, and the interface that keeps it all calm to operate.
 
 I'm **Seng Porkeat** (Alex KGM) — a DevOps & Cloud Engineer and full-stack developer in Phnom Penh. I build cloud-native platforms, developer tools and secure delivery pipelines. Currently an IT professional in DevOps at ISTAD and studying MIS at SETEC Institute · ISTAD.
 
-| Key | Value |
-| :-- | :-- |
-| `location` | Phnom Penh, Cambodia · `11.5564° N, 104.9282° E` |
-| `studying` | MIS at SETEC Institute · ISTAD |
-| `focus` | Cloud-native infrastructure · developer tooling · secure delivery |
-| `status` | Open to new opportunities — full-time, freelance, open source |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/facts-dark.svg">
+  <img src="assets/facts-light.svg" alt="At a glance — Based in: Phnom Penh, Cambodia · 11.5564° N, 104.9282° E. Studying: MIS at SETEC Institute · ISTAD. Focus: cloud-native infrastructure · developer tooling · secure delivery. Status: open to new opportunities — full-time, freelance, open source." width="100%">
+</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/terminal-dark.svg">
   <img src="assets/terminal-light.svg" alt="Terminal card: whoami → seng porkeat, devops & cloud engineer; kubectl get focus → cloud-native, developer-tools, secure-delivery; cat now.txt → building KubeView, Inko & Nexora; curl status → open to new opportunities. Side panel: uptime 99.99%, exit code 0, region Phnom Penh, KH." width="100%">
 </picture>
 
-## 02 / Stack
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/chapter-stack-dark.svg">
+  <img src="assets/chapter-stack-light.svg" alt="02 / Stack" width="100%">
+</picture>
 
 Four groups, one toolkit — the infrastructure, pipelines, typed products and security layer behind the work.
 
@@ -52,7 +58,10 @@ Four groups, one toolkit — the infrastructure, pipelines, typed products and s
   <img src="assets/stack-light.svg" alt="Tech stack. Cloud & orchestration: Kubernetes, Docker, Helm, Terraform, Ansible, Argo CD, Linux, Windows. CI/CD & reliability: GitHub Actions, Jenkins, GitLab CI, Woodpecker / LynxCI, GitOps, Prometheus, Grafana. Product engineering: TypeScript, Next.js, React, Go, Java, Spring Boot, Python, Rust, Tauri, C#, C++. Data & security: PostgreSQL, MongoDB, Keycloak / SSO, HashiCorp Vault, WAF policies, Ethical hacking fundamentals." width="100%">
 </picture>
 
-## 03 / Selected Work
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/chapter-work-dark.svg">
+  <img src="assets/chapter-work-light.svg" alt="03 / Selected Work" width="100%">
+</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/work-dark.svg">
@@ -72,7 +81,10 @@ Six builds from 2026 — platforms, CI engines and products, shipped end to end:
 
 Case studies, process notes and screenshots: **[sengporkeat.com/#work ↗](https://sengporkeat.com/#work)**
 
-## 04 / Signal
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/chapter-signal-dark.svg">
+  <img src="assets/chapter-signal-light.svg" alt="04 / Signal" width="100%">
+</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/signal-dark.svg">
