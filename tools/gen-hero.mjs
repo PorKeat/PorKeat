@@ -14,6 +14,10 @@
  * - Every board is wrapped in the shared "Ember Field" ambient engine
  *   (./lib/svg-fx.mjs): drifting ember blooms, fine drafting grid, rotating dashed
  *   contour orbits, diagonal light sweep, twinkling particles, speckle, vignette.
+ * - Phase 4 "ONE FIELD": every slice is transparent + feathered (ambient `transparent`,
+ *   `feather`/`featherBottom`, warm paper `tint`) with no card frames, so the Ember Field
+ *   flows straight across GitHub's page canvas (white light / #0d1117 dark) and melts
+ *   across the 5px inline gap between stacked <picture> images.
  * - Light and dark variants share identical content geometry; only palette differs.
  * - Motion is pure CSS keyframes + transforms inside the SVG (no JS, no SMIL), so
  *   `@media (prefers-reduced-motion: reduce)` freezes every animation cleanly.
@@ -185,18 +189,6 @@ function fadeToWhiteStops() {
     .join("");
 }
 
-function cornerTicks(x0, y0, x1, y1, ext) {
-  const d = [
-    [x0, y0],
-    [x1, y0],
-    [x0, y1],
-    [x1, y1],
-  ]
-    .map(([x, y]) => `M${r2(x - ext)} ${y}H${r2(x + ext)}M${x} ${r2(y - ext)}V${r2(y + ext)}`)
-    .join("");
-  return d;
-}
-
 /* ------------------------------------------------------------------ */
 /*  Engineering dot-grid (pattern + elliptical luminance mask)         */
 /* ------------------------------------------------------------------ */
@@ -218,10 +210,12 @@ function gridDefs(id, { H, cx, cy, rx, ry, color, edge0, edge1 }) {
       `<radialGradient id="${id}-fade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(${cx} ${cy}) scale(${rx} ${ry})">${stops.join("")}</radialGradient>` +
       `<mask id="${id}-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#${id}-fade)"/></mask>` +
       `<pattern id="${id}-dots" width="32" height="32" patternUnits="userSpaceOnUse" x="10" y="10"><circle cx="16" cy="16" r="1" fill="${color}"/></pattern>`,
-    rect: (alpha) => `<rect width="${W}" height="${H}" fill="url(#${id}-dots)"${op(alpha)} mask="url(#${id}-mask)"/>`,
+    rect: (alpha, extra = "") =>
+      `<rect width="${W}" height="${H}" fill="url(#${id}-dots)"${op(alpha)}${extra ? ` ${extra}` : ""} mask="url(#${id}-mask)"/>`,
   };
 }
 
+/** Tiny mono micro-label (baseline sits 3.55px below the anchor y). */
 function frameLabel(t, text, x, y, align) {
   const tr = 1.7;
   const size = 10;
@@ -233,23 +227,8 @@ function frameLabel(t, text, x, y, align) {
     fill: t.sub,
     anchor: align === "left" ? "start" : "end",
     tracking: tr,
-    opacity: 0.82,
+    opacity: 0.86,
   });
-}
-
-/** Luminance mask that cuts clean gaps into a frame line behind its labels. */
-function frameGapMask(id, W, H, labels) {
-  const holes = labels
-    .map((l) => {
-      const w = M(l.text, MONO.label, 10, 1.7);
-      const gx = l.align === "left" ? l.x - 10 : l.x - w - 10;
-      return `<rect x="${r2(gx)}" y="${r2(l.y - 6.5)}" width="${r2(w + 20)}" height="13" fill="#000"/>`;
-    })
-    .join("");
-  return (
-    `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">` +
-    `<rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>`
-  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -477,18 +456,23 @@ function buildHero(themeName) {
 
   /* ---------- Ember Field ambient backdrop + bespoke hero layers ---------- */
   const isLight = themeName === "light";
+  const fxId = isLight ? "heroL" : "heroD";
   const fx = ambient({
     theme: themeName,
     w: W,
     h: H,
-    id: isLight ? "heroL" : "heroD",
+    id: fxId,
     seed: 7,
-    intensity: isLight ? 0.88 : 0.98,
-    particles: 20,
+    transparent: true,
+    featherTop: 0, // hero starts the page: full strength from the top edge
+    featherBottom: 72, // melts into the next slice
+    tint: isLight ? { color: "#f2f0eb", opacity: 0.66 } : { color: "#0d0e11", opacity: 0.55 },
+    intensity: isLight ? 1.42 : 1.04,
+    particles: 22,
     grid: true,
     contours: false, // the bespoke orbital ring system is the hero's contour layer
     sweep: true,
-    vignette: true,
+    vignette: false, // no vignette on seamless slices
     speckle: true,
   });
 
@@ -536,8 +520,9 @@ function buildHero(themeName) {
   /* ---------- compose body ---------- */
   const out = [];
   out.push(fx);
-  out.push(`<ellipse cx="430" cy="270" rx="620" ry="320" fill="url(#pkVeil)"/>`);
-  out.push(grid.rect(t.gridAlpha.hero));
+  // veil + dot-grid ride the same feather mask as the ambient field
+  out.push(`<ellipse cx="430" cy="270" rx="620" ry="320" fill="url(#pkVeil)" mask="url(#${fxId}-fgm)"/>`);
+  out.push(`<g mask="url(#${fxId}-fgm)">${grid.rect(t.gridAlpha.hero)}</g>`);
   out.push(`<circle class="halo" cx="${OCX}" cy="${OCY}" r="252" fill="url(#pkEmberHalo)"/>`);
   out.push(`<g class="halo-scan">${scanArcs}</g>`);
 
@@ -601,20 +586,14 @@ function buildHero(themeName) {
       `</g>`
   );
 
-  /* ===== inset frame + labels (frame line masked around the labels) ===== */
+  /* ===== micro labels (no frame — the field stays continuous) ===== */
   const heroLabels = [
-    { text: "FIG. 01 — PROFILE", x: 48, y: 26, align: "left" },
-    { text: "CANVAS 1600×560", x: W - 48, y: 26, align: "right" },
-    { text: "SIGNAL #FF4A1C", x: 48, y: H - 26, align: "left" },
-    { text: "© 2026 SENG PORKEAT", x: W - 48, y: H - 26, align: "right" },
+    { text: "FIG. 01 — PROFILE", x: 64, y: 20, align: "left" },
+    { text: "CANVAS 1600×560", x: 1536, y: 20, align: "right" },
+    { text: "SIGNAL #FF4A1C", x: 64, y: 539, align: "left" },
+    { text: "© 2026 SENG PORKEAT", x: 1536, y: 539, align: "right" },
   ];
-  out.push(
-    `<g id="frame">` +
-      `<rect x="26" y="26" width="1548" height="508" fill="none" stroke="${hair}" stroke-width="1" opacity="0.14" mask="url(#pkFrameMask)"/>` +
-      `<path d="${cornerTicks(26, 26, 1574, 534, 11)}" fill="none" stroke="${hair}" stroke-width="1" opacity="0.34"/>` +
-      heroLabels.map((l) => frameLabel(t, l.text, l.x, l.y, l.align)).join("") +
-      `</g>`
-  );
+  out.push(`<g id="micro">${heroLabels.map((l) => frameLabel(t, l.text, l.x, l.y, l.align)).join("")}</g>`);
 
   /* ===== top bar ===== */
   out.push(`<g id="topbar">`);
@@ -670,9 +649,9 @@ function buildHero(themeName) {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="pkHeroTitle pkHeroDesc">` +
     `<title id="pkHeroTitle">Seng Porkeat — DevOps &amp; Cloud Engineer — Signal / Paper hero (${t.label})</title>` +
-    `<desc id="pkHeroDesc">Editorial poster hero: dot-grid paper, inset drafting frame, giant Anton name SENG PORKEAT with a vermilion square stop, animated orbital ring with SIGNAL #FF4A1C lockup, role and location line, and a terminal ticker strip.</desc>` +
+    `<desc id="pkHeroDesc">Editorial poster hero on a continuous feathered Ember Field: giant Anton name SENG PORKEAT with a vermilion square stop, animated orbital ring with SIGNAL #FF4A1C lockup, role and location line, and a terminal ticker strip.</desc>` +
     heroCss(dotX) +
-    `<defs>${defs}${veilDefs}${haloDefs}${waveDefs}${frameGapMask("pkFrameMask", W, H, heroLabels)}</defs>` +
+    `<defs>${defs}${veilDefs}${haloDefs}${waveDefs}</defs>` +
     out.join("") +
     `</svg>\n`;
   return svg;
@@ -695,8 +674,6 @@ function buildFooter(themeName) {
   const accent = t.accent;
   const hair = `rgb(${t.hairRgb})`;
 
-  const topY = 22;
-  const botY = 104;
   const midY = 63;
 
   /* ---------- main row layout ---------- */
@@ -747,33 +724,29 @@ function buildFooter(themeName) {
   });
 
   const isLight = themeName === "light";
+  const fxId = isLight ? "footL" : "footD";
   const fx = ambient({
     theme: themeName,
     w: W,
     h: H,
-    id: isLight ? "footL" : "footD",
+    id: fxId,
     seed: 4,
-    intensity: isLight ? 0.85 : 0.92,
+    transparent: true,
+    featherTop: 60, // melts in from the slice above
+    featherBottom: 40, // end of page
+    tint: isLight ? { color: "#f2f0eb", opacity: 0.55 } : { color: "#0d0e11", opacity: 0.5 },
+    intensity: isLight ? 1.3 : 1.0,
     particles: 12,
     grid: false,
     contours: false,
     sweep: true,
-    vignette: true,
+    vignette: false,
     speckle: true,
   });
 
   const out = [];
   out.push(fx);
-  out.push(grid.rect(t.gridAlpha.footer));
-
-  /* ---------- hairlines + end ticks ---------- */
-  out.push(`<g id="rules">`);
-  out.push(`<rect x="64" y="${topY}" width="1472" height="1" fill="${hair}" opacity="0.14"/>`);
-  out.push(`<rect x="64" y="${botY}" width="1472" height="1" fill="${hair}" opacity="0.14"/>`);
-  out.push(
-    `<path d="M64 ${topY}V${topY + 6}M1536 ${topY}V${topY + 6}M64 ${botY - 6}V${botY}M1536 ${botY - 6}V${botY}" fill="none" stroke="${hair}" stroke-width="1" opacity="0.34"/>`
-  );
-  out.push(`</g>`);
+  out.push(`<g mask="url(#${fxId}-fgm)">${grid.rect(t.gridAlpha.footer)}</g>`);
 
   /* ---------- main row ---------- */
   out.push(`<g id="main">`);
@@ -816,7 +789,7 @@ function buildFooter(themeName) {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="pkFootTitle pkFootDesc">` +
     `<title id="pkFootTitle">Seng Porkeat — DevOps &amp; Cloud Engineer — footer colophon (${t.label})</title>` +
-    `<desc id="pkFootDesc">Footer strip: oni mask mark with SENG PORKEAT and role label, mono links to sengporkeat.com and github.com/PorKeat, coordinates, and an availability register.</desc>` +
+    `<desc id="pkFootDesc">Seamless footer band: oni mask mark with SENG PORKEAT and role label, mono links to sengporkeat.com and github.com/PorKeat, coordinates, and an availability register.</desc>` +
     footerCss() +
     `<defs>${grid.defs}</defs>` +
     out.join("") +
@@ -854,14 +827,17 @@ function buildChapter(themeName, ch) {
   const hair = `rgb(${t.hairRgb})`;
   const fxId = `ch${ch.num}${isLight ? "L" : "D"}`;
 
-  /* ---------- ambient "Ember Field" strip ---------- */
+  /* ---------- ambient "Ember Field" band (transparent, feathered all edges) ---------- */
   const fx = ambient({
     theme: themeName,
     w: W,
     h: H,
     id: fxId,
     seed: ch.seed,
-    intensity: isLight ? 0.9 : 1.0,
+    transparent: true,
+    feather: 48,
+    tint: isLight ? { color: "#f2f0eb", opacity: 0.55 } : { color: "#0d0e11", opacity: 0.5 },
+    intensity: isLight ? 1.3 : 1.0,
     particles: 14,
     grid: true,
     gridStep: 40,
@@ -876,7 +852,8 @@ function buildChapter(themeName, ch) {
   const bbIdx = anton.getPath(ch.num, 0, 0, CH_TITLE).getBoundingBox();
   const bbTitle = anton.getPath(ch.title, 0, 0, CH_TITLE).getBoundingBox();
   const capH = Math.max(-bbIdx.y1, -bbTitle.y1);
-  const baseline = 65 + capH / 2;
+  const titleCenter = 69;
+  const baseline = titleCenter + capH / 2;
   const idxW = bbIdx.x2 - bbIdx.x1;
   const xIdx = 64 - bbIdx.x1;
   const titleLeft = 64 + idxW + 16;
@@ -886,42 +863,29 @@ function buildChapter(themeName, ch) {
   const subX = ruleX + 26;
   const subSize = 12;
   const subTr = 1.9;
-  const subBase = 65 + 4.38; // mono cap-centre on y = 65
+  const subBase = titleCenter + 4.38;
+  const ruleY = titleCenter - 19;
+  const kickY = 24; // frameLabel adds 3.55 -> kicker baseline 27.55
 
   /* ---------- right meta lockup ---------- */
   const metaSize = 11.5;
   const metaTr = 1.6;
-  const metaBase = 58;
+  const metaBase = 62.5;
   const statusSize = 12.5;
   const statusTr = 1.65;
-  const statusBase = 80;
+  const statusBase = 84.5;
   const statusW = M(ch.status, MONO.bold, statusSize, statusTr);
   const dotX = 1536 - statusW - 14;
   const dotY = statusBase - 4.56;
 
-  const defs =
-    `<radialGradient id="pkchVeil" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(350 65) scale(520 92)">` +
-    `<stop offset="0" stop-color="${t.bg}" stop-opacity="${isLight ? 0.55 : 0.58}"/>` +
-    `<stop offset="0.62" stop-color="${t.bg}" stop-opacity="${isLight ? 0.28 : 0.32}"/>` +
-    `<stop offset="1" stop-color="${t.bg}" stop-opacity="0"/>` +
-    `</radialGradient>`;
-
   const out = [];
   out.push(fx);
-  out.push(`<ellipse cx="350" cy="65" rx="520" ry="92" fill="url(#pkchVeil)"/>`);
 
-  /* ---------- mini drafting frame + labels (gaps cut into frame line) ---------- */
-  const chLabels = [
-    { text: `CH. ${ch.num} — ${ch.title}`, x: 36, y: 14, align: "left" },
-    { text: "CANVAS 1600×130", x: 1564, y: 14, align: "right" },
-    { text: "11.5564° N · 104.9282° E", x: 36, y: 116, align: "left" },
-    { text: `SHEET ${ch.num} / 04`, x: 1564, y: 116, align: "right" },
-  ];
+  /* ---------- micro kickers (no frame — flowing chapter marker) ---------- */
   out.push(
-    `<g id="ch-frame">` +
-      `<rect x="14" y="14" width="1572" height="102" fill="none" stroke="${hair}" stroke-width="1" opacity="0.13" mask="url(#pkchFrameMask)"/>` +
-      `<path d="${cornerTicks(14, 14, 1586, 116, 8)}" fill="none" stroke="${hair}" stroke-width="1" opacity="0.32"/>` +
-      chLabels.map((l) => frameLabel(t, l.text, l.x, l.y, l.align)).join("") +
+    `<g id="ch-kickers">` +
+      frameLabel(t, `CH. ${ch.num} — ${ch.title}`, 64, kickY, "left") +
+      frameLabel(t, `SHEET ${ch.num} / 04`, 1536, kickY, "right") +
       `</g>`
   );
 
@@ -930,7 +894,7 @@ function buildChapter(themeName, ch) {
     `<g id="ch-title">` +
       T(ch.num, { font: "anton", size: CH_TITLE, x: r2(xIdx), y: r2(baseline), fill: accent }) +
       T(ch.title, { font: "anton", size: CH_TITLE, x: r2(xTitle), y: r2(baseline), fill: t.text }) +
-      `<rect x="${r2(ruleX)}" y="46" width="1" height="38" fill="${hair}" opacity="0.34"/>` +
+      `<rect x="${r2(ruleX)}" y="${r2(ruleY)}" width="1" height="38" fill="${hair}" opacity="0.34"/>` +
       T(ch.sub, { font: MONO.label, size: subSize, x: r2(subX), y: r2(subBase), fill: t.sub, tracking: subTr }) +
       `</g>`
   );
@@ -950,9 +914,8 @@ function buildChapter(themeName, ch) {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="pkchTitle pkchDesc">` +
     `<title id="pkchTitle">Chapter ${ch.num} — ${ch.title} (${t.label})</title>` +
-    `<desc id="pkchDesc">Chapter opener strip: vermilion index ${ch.num} and Anton title ${ch.title}, sub-label ${ch.sub}, and right meta ${CH_META} with ${ch.status} status dot.</desc>` +
+    `<desc id="pkchDesc">Seamless chapter marker band: vermilion index ${ch.num} and Anton title ${ch.title}, sub-label ${ch.sub}, and right meta ${CH_META} with ${ch.status} status dot.</desc>` +
     chapterCss(dotX, dotY) +
-    `<defs>${defs}${frameGapMask("pkchFrameMask", W, H, chLabels)}</defs>` +
     out.join("") +
     `</svg>\n`
   );

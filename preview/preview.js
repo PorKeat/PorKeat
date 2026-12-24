@@ -65,52 +65,53 @@
     const REDUCED_TIME = 18; // frozen composition used for reduced motion
     const PARTICLE_COUNT = 58;
 
-    /* Theme-aware palette. Light = warm peach washes on paper; dark = additive embers on ink. */
+    /* Theme-aware palette. Light = warm ember washes on GitHub white (#ffffff);
+       dark = additive ember aurora on GitHub ink (#0d1117). */
     const PALETTES = {
       light: {
         grid: [13, 14, 17],
         cross: [13, 14, 17],
         grain: [13, 14, 17],
         vignette: [13, 14, 17],
-        vignetteAlpha: 0.085,
-        lineAlpha: 0.055,
-        crossAlpha: 0.26,
+        vignetteAlpha: 0.075,
+        lineAlpha: 0.06,
+        crossAlpha: 0.3,
         grainAlpha: 0.05,
         track: [13, 14, 17],
         dust: [13, 14, 17],
         accent: ACCENT,
-        sweep: [[255, 255, 255], [255, 214, 178]],
-        sweepAlpha: 0.34,
+        sweep: [[255, 150, 96], [255, 214, 178]],
+        sweepAlpha: 0.16,
         bloomComposite: 'source-over',
         blooms: [
-          { color: [255, 142, 86], alpha: 0.17, x: 0.12, y: 0.2, dx: 0.06, dy: 0.05, r: 0.46, sx: 0.05, sy: 0.041, ph: 0.0 },
-          { color: [255, 190, 120], alpha: 0.2, x: 0.88, y: 0.24, dx: 0.05, dy: 0.06, r: 0.44, sx: 0.043, sy: 0.057, ph: 1.7 },
-          { color: [255, 118, 72], alpha: 0.12, x: 0.74, y: 0.82, dx: 0.07, dy: 0.04, r: 0.52, sx: 0.037, sy: 0.052, ph: 3.1 },
-          { color: [255, 206, 150], alpha: 0.17, x: 0.2, y: 0.78, dx: 0.05, dy: 0.05, r: 0.4, sx: 0.048, sy: 0.039, ph: 4.4 },
-          { color: [255, 255, 255], alpha: 0.45, x: 0.5, y: 0.4, dx: 0.04, dy: 0.04, r: 0.38, sx: 0.033, sy: 0.047, ph: 2.2 },
+          { color: [255, 98, 48], alpha: 0.19, x: 0.84, y: 0.2, dx: 0.05, dy: 0.05, r: 0.56, sx: 0.05, sy: 0.041, ph: 0.0 },
+          { color: [240, 138, 66], alpha: 0.2, x: 0.1, y: 0.62, dx: 0.05, dy: 0.05, r: 0.5, sx: 0.043, sy: 0.057, ph: 1.7 },
+          { color: [255, 150, 96], alpha: 0.15, x: 0.36, y: 0.08, dx: 0.05, dy: 0.04, r: 0.46, sx: 0.037, sy: 0.052, ph: 3.1 },
+          { color: [201, 50, 11], alpha: 0.08, x: 0.78, y: 0.84, dx: 0.05, dy: 0.04, r: 0.52, sx: 0.048, sy: 0.039, ph: 4.4 },
+          { color: [255, 190, 132], alpha: 0.17, x: 0.52, y: 0.46, dx: 0.04, dy: 0.04, r: 0.6, sx: 0.033, sy: 0.047, ph: 2.2 },
         ],
       },
       dark: {
-        grid: [242, 240, 235],
-        cross: [242, 240, 235],
-        grain: [242, 240, 235],
+        grid: [240, 246, 252],
+        cross: [240, 246, 252],
+        grain: [240, 246, 252],
         vignette: [0, 0, 0],
-        vignetteAlpha: 0.56,
-        lineAlpha: 0.05,
-        crossAlpha: 0.22,
-        grainAlpha: 0.05,
+        vignetteAlpha: 0.6,
+        lineAlpha: 0.06,
+        crossAlpha: 0.26,
+        grainAlpha: 0.055,
         track: [242, 240, 235],
         dust: [242, 240, 235],
         accent: ACCENT,
-        sweep: [[255, 176, 108], [255, 214, 170]],
-        sweepAlpha: 0.12,
+        sweep: [[255, 124, 60], [255, 212, 172]],
+        sweepAlpha: 0.14,
         bloomComposite: 'lighter',
         blooms: [
-          { color: [255, 74, 28], alpha: 0.2, x: 0.12, y: 0.2, dx: 0.06, dy: 0.05, r: 0.46, sx: 0.05, sy: 0.041, ph: 0.0 },
-          { color: [255, 120, 40], alpha: 0.16, x: 0.88, y: 0.24, dx: 0.05, dy: 0.06, r: 0.44, sx: 0.043, sy: 0.057, ph: 1.7 },
-          { color: [255, 92, 30], alpha: 0.17, x: 0.74, y: 0.82, dx: 0.07, dy: 0.04, r: 0.52, sx: 0.037, sy: 0.052, ph: 3.1 },
-          { color: [255, 160, 70], alpha: 0.11, x: 0.2, y: 0.78, dx: 0.05, dy: 0.05, r: 0.42, sx: 0.048, sy: 0.039, ph: 4.4 },
-          { color: [214, 48, 16], alpha: 0.16, x: 0.52, y: 0.08, dx: 0.05, dy: 0.04, r: 0.4, sx: 0.033, sy: 0.047, ph: 2.2 },
+          { color: [255, 74, 28], alpha: 0.3, x: 0.84, y: 0.2, dx: 0.05, dy: 0.05, r: 0.58, sx: 0.05, sy: 0.041, ph: 0.0 },
+          { color: [255, 112, 42], alpha: 0.22, x: 0.1, y: 0.62, dx: 0.05, dy: 0.05, r: 0.52, sx: 0.043, sy: 0.057, ph: 1.7 },
+          { color: [255, 96, 36], alpha: 0.2, x: 0.36, y: 0.06, dx: 0.05, dy: 0.04, r: 0.48, sx: 0.037, sy: 0.052, ph: 3.1 },
+          { color: [201, 50, 11], alpha: 0.24, x: 0.76, y: 0.84, dx: 0.05, dy: 0.04, r: 0.54, sx: 0.048, sy: 0.039, ph: 4.4 },
+          { color: [255, 150, 66], alpha: 0.13, x: 0.5, y: 0.46, dx: 0.04, dy: 0.04, r: 0.5, sx: 0.033, sy: 0.047, ph: 2.2 },
         ],
       },
     };
@@ -720,7 +721,7 @@
     root.dataset.theme = effective;
     root.dataset.themeChoice = choice;
     root.style.colorScheme = effective;
-    if (metaTheme) metaTheme.setAttribute('content', effective === 'dark' ? '#0d0e11' : '#f2f0eb');
+    if (metaTheme) metaTheme.setAttribute('content', effective === 'dark' ? '#0d1117' : '#ffffff');
 
     if (seg) {
       seg.dataset.choice = choice;

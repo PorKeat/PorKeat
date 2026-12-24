@@ -48,27 +48,26 @@
 
 :root,
 :root[data-theme="light"] {
-  --bg: #f2f0eb;
-  --surface: #faf8f4;
-  --surface-2: #f4f1ea;
-  --panel: #e7e3da;
-  --panel-2: #edeae2;
+  /* GitHub page base: slices are transparent, the canvas field shows through */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f7f5f1;
+  --panel: #f6f4ef;
+  --panel-2: #f5f2ec;
   --text: #0d0e11;
   --muted: #5d5a53;
   --faint: #8b867c;
-  --hairline: rgba(13, 14, 17, 0.14);
-  --hairline-soft: rgba(13, 14, 17, 0.085);
-  --hairline-strong: rgba(13, 14, 17, 0.28);
+  --hairline: rgba(13, 14, 17, 0.13);
+  --hairline-soft: rgba(13, 14, 17, 0.08);
+  --hairline-strong: rgba(13, 14, 17, 0.27);
   --link: #b82d0a;
   --link-hover: #8f2307;
   --code-bg: rgba(13, 14, 17, 0.055);
   --row-alt: rgba(13, 14, 17, 0.022);
-  --glass: rgba(242, 240, 235, 0.72);
-  --veil: rgba(242, 240, 235, 0.62);
-  --card-tint: rgba(250, 248, 244, 0.87);
+  --glass: rgba(255, 255, 255, 0.7);
   --scroll-thumb: rgba(13, 14, 17, 0.28);
   --shadow-card: 0 1px 2px rgba(13, 14, 17, 0.04), 0 34px 80px -46px rgba(13, 14, 17, 0.38);
-  --shadow-inset: 0 1px 0 rgba(255, 255, 255, 0.55) inset;
+  --shadow-inset: 0 1px 0 rgba(255, 255, 255, 0.8) inset;
   --skeleton-a: rgba(13, 14, 17, 0.06);
   --skeleton-b: rgba(13, 14, 17, 0.11);
   --follow-glow: rgba(13, 14, 17, 0.22);
@@ -76,27 +75,26 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #0d0e11;
-  --surface: #141519;
-  --surface-2: #191a1f;
-  --panel: #16171b;
-  --panel-2: #1d1e24;
+  /* GitHub dark page base */
+  --bg: #0d1117;
+  --surface: #0d1117;
+  --surface-2: #161b22;
+  --panel: #161b22;
+  --panel-2: #161b22;
   --text: #f2f0eb;
   --muted: #9c9992;
   --faint: #6f6c66;
-  --hairline: rgba(242, 240, 235, 0.14);
-  --hairline-soft: rgba(242, 240, 235, 0.085);
-  --hairline-strong: rgba(242, 240, 235, 0.3);
+  --hairline: rgba(240, 246, 252, 0.14);
+  --hairline-soft: rgba(240, 246, 252, 0.085);
+  --hairline-strong: rgba(240, 246, 252, 0.3);
   --link: #ff7a55;
   --link-hover: #ff9a7c;
-  --code-bg: rgba(242, 240, 235, 0.07);
-  --row-alt: rgba(242, 240, 235, 0.03);
-  --glass: rgba(13, 14, 17, 0.66);
-  --veil: rgba(13, 14, 17, 0.62);
-  --card-tint: rgba(20, 21, 25, 0.86);
-  --scroll-thumb: rgba(242, 240, 235, 0.26);
+  --code-bg: rgba(240, 246, 252, 0.075);
+  --row-alt: rgba(240, 246, 252, 0.03);
+  --glass: rgba(13, 17, 23, 0.68);
+  --scroll-thumb: rgba(240, 246, 252, 0.26);
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 40px 100px -46px rgba(0, 0, 0, 0.9);
-  --shadow-inset: 0 1px 0 rgba(255, 255, 255, 0.045) inset;
+  --shadow-inset: 0 1px 0 rgba(255, 255, 255, 0.05) inset;
   --skeleton-a: rgba(242, 240, 235, 0.06);
   --skeleton-b: rgba(242, 240, 235, 0.115);
   --follow-glow: rgba(0, 0, 0, 0.55);
@@ -614,21 +612,22 @@ body,
   position: relative;
   z-index: 1;
 }
-/* Soft translucent paper/ink veil behind the content column: keeps text legible over the
-   Ember Field canvas while the gutters stay alive with grid, blooms and orbits. */
+/* One continuous field: no column veil, the Ember Field canvas runs edge to edge behind
+   the profile header and every README slice. A barely-there soft wash behind the wide
+   header rows keeps long lines crisp without drawing a panel. */
 .page::before {
   content: "";
   position: absolute;
   z-index: -1;
   top: 0;
-  bottom: 0;
   left: 50%;
-  width: min(100%, calc(var(--col-content) + 2 * var(--gutter) + 48px));
+  width: min(100%, 1320px);
+  height: 420px;
   transform: translateX(-50%);
   pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, var(--veil) 5%, var(--veil) 95%, transparent 100%);
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 26px, #000 100%);
-  mask-image: linear-gradient(180deg, transparent 0, #000 26px, #000 100%);
+  background: radial-gradient(58% 62% at 50% 38%, color-mix(in srgb, var(--bg) 58%, transparent) 0%, color-mix(in srgb, var(--bg) 24%, transparent) 48%, transparent 74%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 30px, #000 62%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 30px, #000 62%, transparent 100%);
 }
 
 .profile {
@@ -1058,32 +1057,24 @@ body,
   padding-left: 16px;
 }
 
-/* ---------- README shell ---------- */
+/* ---------- README shell — "One Field" ----------
+   No card, no panel, no background: every SVG slice is transparent with feathered
+   edges, so the Ember Field canvas is the page-wide continuous field behind it.
+   Chrome is limited to a slim glass header bar, a gradient hairline and corner ticks. */
 .readme-shell {
-  padding-top: 32px;
+  padding-top: 28px;
   padding-bottom: 44px;
   scroll-margin-top: calc(var(--topbar-h) + 16px);
 }
 
-/* Card stage: warm ember halo + corner registration crosshairs around the glass card */
 .card-stage {
   position: relative;
   z-index: 0;
 }
-.card-stage::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 18px 5% -14px;
-  background: radial-gradient(58% 48% at 50% 26%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 72%);
-  filter: blur(42px);
-  opacity: 0.72;
-  pointer-events: none;
-}
 .card-reg {
   position: absolute;
-  inset: -9px;
-  z-index: 3;
+  inset: -10px;
+  z-index: 5;
   pointer-events: none;
 }
 .card-reg i {
@@ -1103,56 +1094,48 @@ body,
 
 .readme-card {
   position: relative;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--surface) 74%, transparent) 0%, transparent 180px),
-    var(--card-tint);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  backdrop-filter: blur(18px) saturate(1.25);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card), var(--shadow-inset);
-  overflow: hidden;
-}
-/* Gradient border ring: ink hairline at the top-left, ember signal at the bottom-right */
-.readme-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  border-radius: inherit;
-  padding: 1px;
-  pointer-events: none;
-  background: linear-gradient(155deg, color-mix(in srgb, var(--text) 30%, transparent) 0%, transparent 22%, transparent 68%, color-mix(in srgb, var(--accent) 62%, transparent) 100%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  opacity: 0.9;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
 }
 
 .readme-card__bar {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  height: 46px;
-  padding: 0 22px;
-  border-bottom: 1px solid var(--hairline);
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--panel) 56%, transparent),
-    color-mix(in srgb, var(--panel) 12%, transparent)
-  );
-  box-shadow: var(--shadow-inset);
+  height: 44px;
+  padding: 0 14px 0 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 56%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: var(--shadow-inset), 0 16px 36px -30px rgba(0, 0, 0, 0.55);
+}
+/* gradient hairline under the bar: ember accent at the file tab, fading out */
+.readme-card__bar::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent) 0, color-mix(in srgb, var(--accent) 35%, transparent) 7%, var(--hairline) 24%, var(--hairline) 78%, transparent 100%);
+  opacity: 0.9;
+  pointer-events: none;
 }
 .file-tab {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 11px 4px 9px;
+  padding: 4px 10px 4px 8px;
   border: 1px solid var(--hairline);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--surface) 52%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
   box-shadow: var(--shadow-inset);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -1191,7 +1174,7 @@ body,
 }
 
 .readme-body {
-  padding: 48px clamp(20px, 4.8vw, 52px) 54px;
+  padding: 10px 0 0;
 }
 
 /* ---------- GitHub-flavoured markdown body ---------- */
@@ -1304,15 +1287,41 @@ body,
 .markdown-body img[hidden] {
   display: none !important;
 }
-.markdown-body picture,
-.markdown-body themed-picture {
-  max-width: 100%;
-}
-.markdown-body themed-picture {
-  display: inline;
-}
+
+/* One Field slices: transparent, feathered artwork boards stacked edge to edge.
+   GitHub stacks them as inline images, leaving a ~5px baseline gap; we reproduce
+   that gap exactly and let each slice's feathered ambience blend the seam. */
+.markdown-body themed-picture,
 .markdown-body picture {
   display: inline;
+  max-width: 100%;
+}
+.markdown-body > themed-picture,
+.markdown-body > picture,
+.markdown-body > a:has(> themed-picture),
+.markdown-body > a:has(> picture) {
+  display: block;
+  margin: 0 0 5px;
+  max-width: 100%;
+  line-height: 0;
+}
+.markdown-body > themed-picture > picture,
+.markdown-body > picture {
+  display: block;
+  line-height: 0;
+}
+.markdown-body > themed-picture img,
+.markdown-body > picture > img,
+.markdown-body > a > themed-picture img,
+.markdown-body > a > picture > img {
+  display: block;
+  height: auto;
+  max-width: 100%;
+}
+.markdown-body > a:has(> themed-picture):focus-visible,
+.markdown-body > a:has(> picture):focus-visible {
+  outline-offset: 5px;
+  border-radius: 10px;
 }
 
 .markdown-body ul,
@@ -1471,13 +1480,14 @@ body,
   margin-bottom: 16px;
 }
 
-/* Centered/isolated blocks produced by <div align="center"> in the README */
+/* Centered/isolated blocks produced by <div align="center"> in the README.
+   Chip rows sit directly on the field: no panel margins, just GitHub's <br> rhythm. */
 .markdown-body > div {
   max-width: 100%;
 }
 .markdown-body div[align="center"],
 .markdown-body div[align="right"] {
-  margin-block: 22px;
+  margin-block: 0;
 }
 .markdown-body div[align="center"] > :last-child,
 .markdown-body div[align="center"] > picture:last-child,
@@ -1767,7 +1777,7 @@ body,
   color: var(--text);
 }
 
-/* ---------- Footer ---------- */
+/* ---------- Footer — sits directly on the field, hairline on top ---------- */
 .foot {
   display: flex;
   flex-wrap: wrap;
@@ -1775,6 +1785,8 @@ body,
   justify-content: space-between;
   gap: 8px 20px;
   margin-top: 26px;
+  padding-top: 14px;
+  background: linear-gradient(90deg, transparent, var(--hairline-strong) 12%, var(--hairline) 50%, var(--hairline-strong) 88%, transparent) top / 100% 1px no-repeat;
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 500;
@@ -1821,6 +1833,12 @@ body,
    Responsive
    ========================================================================== */
 
+@media (max-width: 1180px) {
+  .sys-chip {
+    display: none;
+  }
+}
+
 @media (max-width: 1100px) {
   .tabs__meta {
     display: none;
@@ -1860,7 +1878,11 @@ body,
   }
   .profile__actions {
     padding-top: 6px;
-    gap: 10px;
+    gap: 9px;
+  }
+  .avail {
+    font-size: 8px;
+    letter-spacing: 0.11em;
   }
   .profile__name {
     font-size: clamp(50px, 13.2vw, 78px);
@@ -1868,12 +1890,21 @@ body,
   .eyebrow {
     margin-bottom: 10px;
   }
+  .eyebrow::after {
+    max-width: 110px;
+  }
   .profile__bio {
     font-size: 16px;
   }
   .readme-body {
-    padding-top: 34px;
-    padding-bottom: 38px;
+    padding: 8px 0 0;
+  }
+  .card-reg {
+    inset: -6px;
+  }
+  .card-reg i {
+    width: 11px;
+    height: 11px;
   }
   .markdown-body h1 { font-size: 1.65em; }
   .markdown-body h2 { font-size: 1.36em; }
@@ -1932,26 +1963,25 @@ body,
     padding: 12px 0 13px;
   }
   .readme-shell {
-    padding-top: 20px;
+    padding-top: 18px;
     padding-bottom: 36px;
-  }
-  .readme-card {
-    border-radius: 14px;
   }
   .readme-card__bar {
     height: 40px;
-    padding: 0 14px;
+    padding: 0 9px 0 7px;
     gap: 10px;
+    border-radius: 10px;
   }
   .file-tab {
     font-size: 10.5px;
+    padding: 3px 8px 3px 7px;
   }
   .readme-card__meta {
     font-size: 9.5px;
     letter-spacing: 0.08em;
   }
   .readme-body {
-    padding: 22px 16px 28px;
+    padding: 8px 0 0;
   }
   .markdown-body {
     font-size: 15.5px;
@@ -1971,7 +2001,10 @@ body,
   }
   .markdown-body div[align="center"],
   .markdown-body div[align="right"] {
-    margin-block: 16px;
+    margin-block: 0;
+  }
+  .page::before {
+    height: 360px;
   }
   .foot {
     margin-top: 20px;
@@ -2003,7 +2036,7 @@ body,
     font-size: 13px;
   }
   .readme-body {
-    padding: 20px 14px 26px;
+    padding: 6px 0 0;
   }
   .asset-fallback--block {
     padding: 22px 12px;

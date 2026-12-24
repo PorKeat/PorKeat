@@ -81,6 +81,9 @@ const DEFAULT_BLOOMS = {
  * @param {boolean} [opts.sweep=true]
  * @param {boolean} [opts.vignette=true]
  * @param {boolean} [opts.speckle=true]
+ * @param {boolean} [opts.transparent=false] omit the opaque base rect (page bg shows through)
+ * @param {number} [opts.feather=0] fade ambient layers to transparent over N px at top + bottom
+ * @param {{color:string, opacity?:number}} [opts.tint] optional base wash when transparent
  * @returns {string} SVG fragment (style + defs + background group)
  */
 export function ambient(opts) {
@@ -99,6 +102,11 @@ export function ambient(opts) {
     sweep = true,
     vignette = true,
     speckle = true,
+    transparent = false,
+    feather = 0,
+    featherTop,
+    featherBottom,
+    tint = null,
   } = opts;
   if (!w || !h || !id) throw new Error("ambient() needs w, h and id");
   const p = PALETTE[theme];
@@ -269,11 +277,35 @@ export function ambient(opts) {
   const reducedCss = reduced.length
     ? `@media (prefers-reduced-motion:reduce){${[...new Set(reduced)].map((s) => `${s}{animation:none!important}`).join("")}}`
     : "";
-  return (
-    `<style>${css.join("")}${reducedCss}</style>` +
-    `<defs>${defs.join("")}</defs>` +
-    `<g class="fx-bg"><rect width="${w}" height="${h}" fill="${p.bg}"/>${body.join("")}</g>`
-  );
+
+  /* ---------- base + seamless (transparent / feathered) assembly ---------- */
+  // transparent: no opaque base — GitHub's page colour shows through, so slices
+  // stack edge-to-edge as one continuous field. feather: ambient layers (and any
+  // tint) fade to fully transparent at the top/bottom edges, hiding the 5px
+  // inline baseline gap GitHub leaves between consecutive pictures.
+  let base = `<rect width="${w}" height="${h}" fill="${p.bg}"/>`;
+  if (transparent) {
+    base = tint
+      ? `<rect width="${w}" height="${h}" fill="${tint.color}" fill-opacity="${f(tint.opacity ?? 0.6)}"/>`
+      : "";
+  }
+  let inner = `<g class="fx-bg">${base}${body.join("")}</g>`;
+  const ft = featherTop ?? feather;
+  const fb = featherBottom ?? feather;
+  if (ft > 0 || fb > 0) {
+    const t1 = ft > 0 ? Math.min(0.45, ft / h) : 0;
+    const t2 = fb > 0 ? 1 - Math.min(0.45, fb / h) : 1;
+    defs.push(
+      `<linearGradient id="${id}-fg" x1="0" y1="0" x2="0" y2="1">` +
+        `<stop offset="0" stop-color="#fff" stop-opacity="${ft > 0 ? 0 : 1}"/>` +
+        `<stop offset="${f(t1)}" stop-color="#fff" stop-opacity="1"/>` +
+        `<stop offset="${f(t2)}" stop-color="#fff" stop-opacity="1"/>` +
+        `<stop offset="1" stop-color="#fff" stop-opacity="${fb > 0 ? 0 : 1}"/></linearGradient>` +
+        `<mask id="${id}-fgm"><rect width="${w}" height="${h}" fill="url(#${id}-fg)"/></mask>`,
+    );
+    inner = `<g mask="url(#${id}-fgm)">${inner}</g>`;
+  }
+  return `<style>${css.join("")}${reducedCss}</style><defs>${defs.join("")}</defs>${inner}`;
 }
 
 export { PALETTE as FX_PALETTE };
